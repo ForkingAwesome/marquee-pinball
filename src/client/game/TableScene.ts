@@ -10,7 +10,8 @@ import {
 } from './constants';
 import { GameController, type GameEvent } from './GameController';
 import { getDailyConfig, utcDateKey } from '../../shared/daily';
-import { fetchInit, postScore } from '../net';
+import { fetchInit, postScore, postSpotlight } from '../net';
+import { showForm, showToast } from '@devvit/web/client';
 import type { InitResponse, ScoreResponse } from '../../shared/api';
 import { palette, type Palette } from './palette';
 import { Sfx } from './audio';
@@ -30,6 +31,7 @@ export class TableScene extends Phaser.Scene {
   private marqueeText!: Phaser.GameObjects.Text;
   private boardText!: Phaser.GameObjects.Text;
   private muteBtn!: Phaser.GameObjects.Text;
+  private spotBtn!: Phaser.GameObjects.Text;
 
   private ballSprite!: Phaser.GameObjects.Image;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -164,6 +166,51 @@ export class TableScene extends Phaser.Scene {
       const muted = this.sfx.toggleMute();
       this.muteBtn.setText(muted ? '🔇' : '🔊');
     });
+    this.spotBtn = this.add
+      .text(GAME_W / 2, 152, '', {
+        fontFamily: 'Courier New, monospace',
+        fontSize: '18px',
+        color: '#67e8f9',
+      })
+      .setOrigin(0.5, 0)
+      .setInteractive({ useHandCursor: true });
+    this.spotBtn.on('pointerdown', () => void this.pickSpotlight());
+  }
+
+  // The reigning champ picks which community shines on today's marquee.
+  private async pickSpotlight(): Promise<void> {
+    if (!this.isChamp()) return;
+    const res = await showForm({
+      title: 'Marquee Spotlight',
+      description: 'You own the marquee today. Pick a community to shine the spotlight on.',
+      acceptLabel: 'Shine',
+      fields: [
+        {
+          type: 'string',
+          name: 'subreddit',
+          label: 'Subreddit (without r/)',
+          required: true,
+        },
+      ],
+    });
+    if (res.action !== 'SUBMITTED') return;
+    const name = String(res.values.subreddit ?? '').replace(/^r\//i, '').trim();
+    const ok = await postSpotlight(name);
+    if (ok) {
+      showToast(`Spotlight set: r/${name}`);
+      if (this.init?.marquee) {
+        this.init.marquee.spotlight = { kind: 'subreddit', value: name };
+      }
+    } else {
+      showToast('Could not set spotlight — check the subreddit name');
+    }
+    this.refreshHud();
+  }
+
+  private isChamp(): boolean {
+    return Boolean(
+      this.init?.marquee && this.init.username && this.init.marquee.username === this.init.username
+    );
   }
 
   private async loadInit(): Promise<void> {
@@ -372,6 +419,7 @@ export class TableScene extends Phaser.Scene {
     } else if (this.init) {
       this.marqueeText.setText('👑 MARQUEE UNCLAIMED — TOP THE BOARD TO OWN IT');
     }
+    this.spotBtn.setText(this.isChamp() ? '[ 🔦 SET YOUR SPOTLIGHT ]' : '');
 
     if (this.gc.phase === 'gameover') {
       const top = this.lastResult?.top ?? this.init?.top ?? [];

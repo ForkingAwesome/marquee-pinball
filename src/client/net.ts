@@ -13,6 +13,19 @@ export async function fetchInit(): Promise<InitResponse | null> {
   }
 }
 
+export async function postSpotlight(subreddit: string): Promise<boolean> {
+  try {
+    const r = await fetch('/api/spotlight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'subreddit', value: subreddit }),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function postScore(req: ScoreRequest): Promise<ScoreResponse | null> {
   try {
     const r = await fetch('/api/score', {
