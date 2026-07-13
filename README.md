@@ -1,30 +1,46 @@
-## Devvit Phaser Starter
+# Marquee Pinball
 
-A starter to build web applications on Reddit's developer platform
+**One table a day. The high score owns the marquee.**
 
-- [Devvit](https://developers.reddit.com/): A way to build and deploy immersive games on Reddit
-- [Vite](https://vite.dev/): For compiling the webView
-- [Phaser](https://phaser.io/): 2D game engine
-- [Hono](https://hono.dev/): For backend logic
-- [TypeScript](https://www.typescriptlang.org/): For type safety
+Marquee Pinball is a daily pinball game for Reddit. Every day at midnight UTC a new
+numbered table goes live — same physics for everyone, with a daily "house rule"
+twist (Turbo Night, Feather Ball, Power Flips, Rubber City…). Everyone in the
+community plays the same table and fights for the top of that day's leaderboard.
 
-## Getting Started
+The hook: **whoever tops today's board owns tomorrow's marquee.** Their username —
+and a community they choose to spotlight — is displayed in lights on the machine
+that every player stares at all day. Arcade high-score fame, Reddit style.
 
-> Make sure you have Node 22 downloaded on your machine before running!
+## How to play
 
-1. Run `npm create devvit@latest --template=phaser`
-2. Go through the installation wizard. You will need to create a Reddit account and connect it to Reddit developers
-3. Copy the command on the success page into your terminal
+1. Open a Marquee Pinball post and tap **INSERT COIN**.
+2. **Hold and release** anywhere to charge the plunger and launch the ball.
+3. **Tap the left / right half of the screen** to fire the flippers
+   (on desktop: ← → arrow keys, SPACE for the plunger).
+4. Score with bumpers and slingshots. Roll all three top lanes to raise your
+   score multiplier. You get three balls.
+5. Your best score of the day enters the community leaderboard. Top the board
+   and tomorrow's marquee is yours — pick a subreddit to put in the spotlight.
 
-## Commands
+## Features
 
-- `npm run dev`: Starts a development server where you can develop your application live on Reddit.
-- `npm run build`: Builds your client and server projects
-- `npm run deploy`: Uploads a new version of your app
-- `npm run launch`: Publishes your app for review
-- `npm run login`: Logs your CLI into Reddit
-- `npm run type-check`: Type checks, lints, and prettifies your app
+- Real physics: flippers, slingshots, pop bumpers, one-way plunger gate,
+  authentic center drain — built on Box2D v3 (Phaser Box2D) with continuous
+  collision so the ball never tunnels.
+- A new table configuration every day, derived deterministically from the date —
+  daily post, numbered tables, fresh house rule.
+- Daily community leaderboard (top score per player per day).
+- Marquee crown: yesterday's champion is displayed on today's machine, with
+  champion user flair and an optional community spotlight.
 
-## Credits
+## Privacy & data
 
-Thanks to the Phaser team for [providing a great template](https://github.com/phaserjs/template-vite-ts)!
+The app stores only gameplay data: your best daily scores, games played, and
+crown count, keyed by your Reddit user ID. All user data automatically expires
+after 30 days. No personal information is collected, and nothing leaves Reddit —
+the app makes no external network requests.
+
+## For moderators
+
+Installing the app creates a daily post automatically (00:05 UTC). You can also
+create today's post any time from the subreddit menu: **Create today's pinball post**.

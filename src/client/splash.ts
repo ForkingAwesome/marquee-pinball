@@ -1,30 +1,32 @@
-import { navigateTo, context, requestExpandedMode } from '@devvit/web/client';
+import { requestExpandedMode } from '@devvit/web/client';
+import { getDailyConfig, utcDateKey } from '../shared/daily';
+import type { InitResponse } from '../shared/api';
 
-const docsLink = document.getElementById('docs-link') as HTMLDivElement;
-const playtestLink = document.getElementById('playtest-link') as HTMLDivElement;
-const discordLink = document.getElementById('discord-link') as HTMLDivElement;
 const startButton = document.getElementById('start-button') as HTMLButtonElement;
+const tableLine = document.getElementById('table-line') as HTMLDivElement;
+const champLine = document.getElementById('champ') as HTMLDivElement;
 
 startButton.addEventListener('click', (e) => {
   requestExpandedMode(e, 'game');
 });
 
-docsLink.addEventListener('click', () => {
-  navigateTo('https://developers.reddit.com/docs');
-});
+// Paint instantly from local date; hydrate the champ line in the background.
+const daily = getDailyConfig(utcDateKey(new Date()));
+tableLine.textContent = `TABLE #${daily.tableNo} · ${daily.gimmick.name.toUpperCase()}`;
 
-playtestLink.addEventListener('click', () => {
-  navigateTo('https://www.reddit.com/r/Devvit');
-});
-
-discordLink.addEventListener('click', () => {
-  navigateTo('https://discord.com/invite/R7yu2wh9Qz');
-});
-
-const titleElement = document.getElementById('title') as HTMLHeadingElement;
-
-function init() {
-  titleElement.textContent = `Hey ${context.username ?? 'user'} 👋`;
-}
-
-init();
+void (async () => {
+  try {
+    const r = await fetch('/api/init');
+    if (!r.ok) return;
+    const init = (await r.json()) as InitResponse;
+    if (init.marquee) {
+      const s = init.marquee.spotlight;
+      const spot = s && s.kind === 'subreddit' ? ` · r/${s.value}` : '';
+      champLine.textContent = `👑 u/${init.marquee.username} · ${init.marquee.score.toLocaleString('en-US')}${spot}`;
+    } else {
+      champLine.textContent = '👑 marquee unclaimed — take it today';
+    }
+  } catch {
+    // standalone/dev — leave default copy
+  }
+})();
