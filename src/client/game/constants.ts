@@ -40,7 +40,7 @@ export const FLIPPER = {
 export const PLUNGER = {
   ballRestPx: { x: 664, y: 1020 },
   chargePerSec: 1.1, // 0→1 in ~0.9s
-  minSpeed: 16, // m/s straight up
+  minSpeed: 36, // m/s — always clears the gate comfortably; charge adds orbit power
   maxSpeed: 40,
 };
 

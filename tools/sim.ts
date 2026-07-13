@@ -54,10 +54,10 @@ const inLane = (b: { x: number; y: number }) => b.x > LANE.innerWallX && b.y > 5
   check('left wall reflects ball', bounced && minX > 20, `minX=${minX.toFixed(0)}px`);
 }
 
-// ---- 3: plunger launch exits the lane through the gate ----
-{
+// ---- 3: plunger launch exits the lane through the gate (min AND max power) ----
+for (const power of [PLUNGER.minSpeed, PLUNGER.maxSpeed]) {
   const w = new PinballWorld();
-  w.kickBall(0, PLUNGER.maxSpeed);
+  w.kickBall(0, power);
   let exited = false;
   let minY = 9999;
   for (let i = 0; i < 90; i++) {
@@ -66,7 +66,11 @@ const inLane = (b: { x: number; y: number }) => b.x > LANE.innerWallX && b.y > 5
     minY = Math.min(minY, b.y);
     if (!inLane(b) && b.y < 560) exited = true;
   }
-  check('launch exits lane via gate', exited, `exited=${exited}, minY=${minY.toFixed(0)}`);
+  check(
+    `launch exits lane via gate @${power}m/s`,
+    exited,
+    `exited=${exited}, minY=${minY.toFixed(0)}`
+  );
 }
 
 // ---- 4: gate is one-way (ball can't fall back into the lane) ----
@@ -147,12 +151,14 @@ const inLane = (b: { x: number; y: number }) => b.x > LANE.innerWallX && b.y > 5
   let frames = 0;
   let stuckInLane = 0;
   let maxLaneStreak = 0;
+  let stall = 0;
+  let maxStall = 0;
 
   gc.beginCharge();
   for (let i = 0; i < 60; i++) gc.step(DT); // charge to full
   for (const e of gc.endCharge()) eventCounts.set(e.type, (eventCounts.get(e.type) ?? 0) + 1);
 
-  while (gc.phase !== 'gameover' && frames < 3600 * 3) {
+  while (gc.phase !== 'gameover' && frames < 3600 * 6) {
     frames++;
     if (gc.phase === 'launch') {
       gc.beginCharge();
@@ -161,10 +167,16 @@ const inLane = (b: { x: number; y: number }) => b.x > LANE.innerWallX && b.y > 5
       continue;
     }
     if (frames % 12 === 0) {
-      gc.flip(0, rnd() < 0.45);
-      gc.flip(1, rnd() < 0.45);
+      gc.flip(0, rnd() < 0.35);
+      gc.flip(1, rnd() < 0.35);
     }
     for (const e of gc.step(DT)) eventCounts.set(e.type, (eventCounts.get(e.type) ?? 0) + 1);
+    if (gc.phase === 'play' && gc.world.ball().speed < 0.3) {
+      stall++;
+      maxStall = Math.max(maxStall, stall);
+    } else {
+      stall = 0;
+    }
     if (gc.phase === 'play' && gc.ballInLane()) {
       stuckInLane++;
       maxLaneStreak = Math.max(maxLaneStreak, stuckInLane);
@@ -176,8 +188,8 @@ const inLane = (b: { x: number; y: number }) => b.x > LANE.innerWallX && b.y > 5
   const counts = [...eventCounts.entries()].map(([k, v]) => `${k}:${v}`).join(' ');
   check(
     'full game completes with scoring',
-    gc.phase === 'gameover' && gc.score > 0 && maxLaneStreak < 300,
-    `score=${gc.score}, mult=${gc.multiplier}, frames=${frames}, laneStreak=${maxLaneStreak}f, events: ${counts}`
+    gc.phase === 'gameover' && gc.score > 0 && maxLaneStreak < 300 && maxStall < 600,
+    `score=${gc.score}, mult=${gc.multiplier}, frames=${frames}, laneStreak=${maxLaneStreak}f, maxStall=${maxStall}f, events: ${counts}`
   );
 }
 

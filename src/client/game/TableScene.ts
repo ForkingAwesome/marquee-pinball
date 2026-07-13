@@ -20,6 +20,13 @@ import { project, projectPts, circlePts, type Projected } from './projection';
 
 type BumperPulse = { t: number };
 
+function lighten(color: number, f: number): number {
+  const r = Math.min(255, Math.round(((color >> 16) & 0xff) * f));
+  const g = Math.min(255, Math.round(((color >> 8) & 0xff) * f));
+  const b = Math.min(255, Math.round((color & 0xff) * f));
+  return (r << 16) | (g << 8) | b;
+}
+
 const DMD_H = 148; // backglass panel height (screen space)
 
 export class TableScene extends Phaser.Scene {
@@ -29,7 +36,9 @@ export class TableScene extends Phaser.Scene {
 
   private cabinetG!: Phaser.GameObjects.Graphics;
   private fieldG!: Phaser.GameObjects.Graphics;
+  private fieldGlowG!: Phaser.GameObjects.Graphics;
   private dynG!: Phaser.GameObjects.Graphics;
+  private dynGlowG!: Phaser.GameObjects.Graphics;
   private scoreText!: Phaser.GameObjects.Text;
   private infoText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
@@ -39,6 +48,7 @@ export class TableScene extends Phaser.Scene {
   private spotBtn!: Phaser.GameObjects.Text;
 
   private ballSprite!: Phaser.GameObjects.Image;
+  private ballGlow!: Phaser.GameObjects.Image;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
 
@@ -67,19 +77,20 @@ export class TableScene extends Phaser.Scene {
 
     // Light2D: dim ambient room, pools of light on the playfield.
     this.lights.enable();
-    this.lights.setAmbientColor(0x9a9ab8);
-    this.ballLight = this.lights.addLight(360, 900, 320, 0xffffff, 1.1);
+    this.lights.setAmbientColor(0xd8d8ea);
+    this.ballLight = this.lights.addLight(360, 900, 340, 0xffffff, 1.6);
     for (const b of BUMPERS) {
       const p = project(b.x, b.y);
       this.bumperLights.push(this.lights.addLight(p.x, p.y, 240, this.pal.bumperRing, 0));
     }
     const sl = project(180, 1000);
     const sr = project(540, 1000);
-    this.lights.addLight(sl.x, sl.y, 300, 0xfff2cc, 0.5);
-    this.lights.addLight(sr.x, sr.y, 300, 0xfff2cc, 0.5);
+    this.lights.addLight(sl.x, sl.y, 320, 0xfff2cc, 0.8);
+    this.lights.addLight(sr.x, sr.y, 320, 0xfff2cc, 0.8);
 
     this.cabinetG = this.add.graphics();
     this.fieldG = this.add.graphics().setLighting(true);
+    this.fieldGlowG = this.add.graphics(); // emissive: neon cores, lamps, paint
     this.drawCabinet();
     this.drawField();
 
@@ -102,13 +113,27 @@ export class TableScene extends Phaser.Scene {
     });
 
     this.dynG = this.add.graphics().setLighting(true);
+    this.dynGlowG = this.add.graphics(); // emissive dynamic layer
+    for (const lamp of [sl, sr]) {
+      this.add
+        .image(lamp.x, lamp.y, 'spark')
+        .setScale(10)
+        .setAlpha(0.11)
+        .setTint(0xffe9b0)
+        .setBlendMode(Phaser.BlendModes.ADD);
+    }
+    this.ballGlow = this.add
+      .image(-100, -100, 'spark')
+      .setScale(7)
+      .setAlpha(0.15)
+      .setBlendMode(Phaser.BlendModes.ADD);
     this.ballSprite = this.add.image(-100, -100, 'orb');
 
     this.buildHud(daily.tableNo);
     this.setupInput();
     this.refreshHud();
 
-    this.cameras.main.filters.internal.addVignette(0.5, 0.55, 1.0, 0.42);
+    this.cameras.main.filters.internal.addVignette(0.5, 0.55, 1.05, 0.3);
   }
 
   private makeTextures(): void {
@@ -200,37 +225,38 @@ export class TableScene extends Phaser.Scene {
       [708, 1310],
       [12, 1310],
     ]);
-    g.fillStyle(this.pal.bg, 1);
+    g.fillStyle(lighten(this.pal.bg, 2.6), 1);
     this.fillProjected(g, deck);
     // Depth shading: darker far field, brighter apron.
-    g.fillStyle(0x000000, 0.35);
+    g.fillStyle(0x000000, 0.16);
     this.fillProjected(g, projectPts([[12, -20], [708, -20], [708, 380], [12, 380]]));
     g.fillStyle(0xffffff, 0.03);
     this.fillProjected(g, projectPts([[12, 900], [708, 900], [708, 1310], [12, 1310]]));
 
-    // Painted art: arcs around bumpers, rollover lane guides, drain chevron.
-    g.lineStyle(2, this.pal.accent, 0.28);
-    for (const b of BUMPERS) this.strokeProjected(g, circlePts(b.x, b.y, b.r + 26), true);
-    g.lineStyle(2, this.pal.walls, 0.22);
-    this.strokeProjected(g, circlePts(360, 560, 190), true);
+    const glow = this.fieldGlowG;
+    glow.clear();
+
+    // Painted art (emissive ink).
+    glow.lineStyle(2, this.pal.accent, 0.4);
+    for (const b of BUMPERS) this.strokeProjected(glow, circlePts(b.x, b.y, b.r + 26), true);
+    glow.lineStyle(2, this.pal.walls, 0.3);
+    this.strokeProjected(glow, circlePts(360, 560, 190), true);
     for (const r of ROLLOVERS) {
       const lane = projectPts([
         [r.x, r.y - 66],
         [r.x, r.y + 66],
       ]);
-      g.lineStyle(2, this.pal.accent, 0.3);
-      this.strokeProjected(g, lane, false);
+      glow.lineStyle(2, this.pal.accent, 0.42);
+      this.strokeProjected(glow, lane, false);
     }
-    // Drain chevrons.
-    g.lineStyle(2, this.pal.walls, 0.25);
-    this.strokeProjected(g, projectPts([[330, 1200], [360, 1240], [390, 1200]]), false);
+    glow.lineStyle(2, this.pal.walls, 0.35);
+    this.strokeProjected(glow, projectPts([[330, 1200], [360, 1240], [390, 1200]]), false);
 
-    // Walls: extruded look — dark drop shadow pass, then face, then bright core.
+    // Walls: lit body passes (shadow + face)...
     const walls = buildWalls();
     for (const pass of [
       { dx: 0, dy: 7, width: 10, color: 0x000000, alpha: 0.5 },
       { dx: 0, dy: 0, width: 9, color: this.pal.wallsDim, alpha: 1 },
-      { dx: 0, dy: -2, width: 3, color: this.pal.walls, alpha: 1 },
     ]) {
       for (const line of walls) {
         if (line.oneSided) continue;
@@ -239,12 +265,19 @@ export class TableScene extends Phaser.Scene {
         this.strokeProjected(g, pts, line.loop);
       }
     }
+    // ...then the emissive neon core on the glow layer.
+    for (const line of walls) {
+      if (line.oneSided) continue;
+      const pts = projectPts(line.pts).map((p) => ({ ...p, y: p.y - 2 }));
+      glow.lineStyle(3 * (pts[0]!.k + pts[pts.length - 1]!.k) * 0.5, this.pal.walls, 1);
+      this.strokeProjected(glow, pts, line.loop);
+    }
 
-    // One-way gate: lit strip.
+    // One-way gate: emissive strip.
     for (const line of walls) {
       if (!line.oneSided) continue;
-      g.lineStyle(3, this.pal.accent, 0.4);
-      this.strokeProjected(g, projectPts(line.pts), false);
+      glow.lineStyle(3, this.pal.accent, 0.55);
+      this.strokeProjected(glow, projectPts(line.pts), false);
     }
 
     // Slingshots: shadow, body, rubber edge.
@@ -254,8 +287,8 @@ export class TableScene extends Phaser.Scene {
       this.fillProjected(g, pts.map((p) => ({ ...p, y: p.y + 6 })));
       g.fillStyle(this.pal.sling, 1);
       this.fillProjected(g, pts);
-      g.lineStyle(4, this.pal.walls, 1);
-      this.strokeProjected(g, pts, true);
+      glow.lineStyle(4, this.pal.walls, 1);
+      this.strokeProjected(glow, pts, true);
     }
 
     // Plunger lane bed: subtle brighter strip.
@@ -278,7 +311,7 @@ export class TableScene extends Phaser.Scene {
         fontFamily: 'Courier New, monospace',
         fontSize: '48px',
         fontStyle: 'bold',
-        color: '#ff4422',
+        color: '#ff7755',
       })
       .setOrigin(0.5, 0);
     this.scoreText.enableFilters();
@@ -288,7 +321,7 @@ export class TableScene extends Phaser.Scene {
       .text(GAME_W / 2, 82, `TABLE #${tableNo}`, {
         fontFamily: 'Courier New, monospace',
         fontSize: '18px',
-        color: '#c25a3a',
+        color: '#e08a66',
       })
       .setOrigin(0.5, 0);
 
@@ -604,7 +637,9 @@ export class TableScene extends Phaser.Scene {
 
   private drawDynamic(deltaMs: number): void {
     const g = this.dynG;
+    const gl = this.dynGlowG;
     g.clear();
+    gl.clear();
 
     // Bumpers: skirt shadow, body, dome, cap — all projected ellipses.
     for (let i = 0; i < BUMPERS.length; i++) {
@@ -618,12 +653,12 @@ export class TableScene extends Phaser.Scene {
       g.fillEllipse(c.x + 2, c.y + 7, rx * 2.1, ry * 1.9);
       g.fillStyle(this.pal.bumper, 1);
       g.fillEllipse(c.x, c.y, rx * 2, ry * 2);
-      g.lineStyle(3 + 3 * k, this.pal.bumperRing, 1);
-      g.strokeEllipse(c.x, c.y, rx * 2 + 6 * k, ry * 2 + 5 * k);
-      g.fillStyle(this.pal.bumperRing, 0.55 + 0.45 * k);
-      g.fillEllipse(c.x, c.y - ry * 0.25, rx * 0.9, ry * 0.8);
-      g.fillStyle(0xffffff, 0.35 + 0.4 * k);
-      g.fillEllipse(c.x - rx * 0.2, c.y - ry * 0.45, rx * 0.4, ry * 0.3);
+      gl.lineStyle(3 + 3 * k, this.pal.bumperRing, 1);
+      gl.strokeEllipse(c.x, c.y, rx * 2 + 6 * k, ry * 2 + 5 * k);
+      gl.fillStyle(this.pal.bumperRing, 0.55 + 0.45 * k);
+      gl.fillEllipse(c.x, c.y - ry * 0.25, rx * 0.9, ry * 0.8);
+      gl.fillStyle(0xffffff, 0.35 + 0.4 * k);
+      gl.fillEllipse(c.x - rx * 0.2, c.y - ry * 0.45, rx * 0.4, ry * 0.3);
       if (pulse) {
         pulse.t -= deltaMs / 260;
         if (pulse.t <= 0) this.pulses.delete(i);
@@ -637,21 +672,21 @@ export class TableScene extends Phaser.Scene {
       const c = project(r.x, r.y);
       const rr = r.r * 0.55 * c.k;
       if (lit) {
-        g.fillStyle(this.pal.accent, 0.95);
-        g.fillEllipse(c.x, c.y, rr * 2, rr * 1.7);
+        gl.fillStyle(this.pal.accent, 0.95);
+        gl.fillEllipse(c.x, c.y, rr * 2, rr * 1.7);
       }
-      g.lineStyle(2, this.pal.accent, lit ? 1 : 0.5);
-      g.strokeEllipse(c.x, c.y, rr * 2, rr * 1.7);
+      gl.lineStyle(2, this.pal.accent, lit ? 1 : 0.6);
+      gl.strokeEllipse(c.x, c.y, rr * 2, rr * 1.7);
     }
 
     // Plunger charge meter on the right rail.
     if (this.gc.phase === 'launch') {
       const base = project(720, 1180);
       const h = 200 * this.gc.charge;
-      g.fillStyle(0xff5544, 0.95);
-      g.fillRect(base.x + 8, base.y - h, 14, h);
-      g.lineStyle(2, this.pal.walls, 0.7);
-      g.strokeRect(base.x + 8, base.y - 200, 14, 200);
+      gl.fillStyle(0xff5544, 0.95);
+      gl.fillRect(base.x + 8, base.y - h, 14, h);
+      gl.lineStyle(2, this.pal.walls, 0.8);
+      gl.strokeRect(base.x + 8, base.y - 200, 14, 200);
     }
 
     // Flippers: projected capsules with shadow.
@@ -667,13 +702,13 @@ export class TableScene extends Phaser.Scene {
       g.lineBetween(p0.x + 2, p0.y + 6, p1.x + 2, p1.y + 6);
       g.lineStyle(w + 6, this.pal.wallsDim, 0.85);
       g.lineBetween(p0.x, p0.y, p1.x, p1.y);
-      g.fillStyle(this.pal.flipper, 1);
-      g.fillCircle(p0.x, p0.y, w / 2);
-      g.fillCircle(p1.x, p1.y, w / 2);
-      g.lineStyle(w, this.pal.flipper, 1);
-      g.lineBetween(p0.x, p0.y, p1.x, p1.y);
-      g.lineStyle(Math.max(2, w * 0.25), 0xffffff, 0.25);
-      g.lineBetween(p0.x, p0.y - w * 0.22, p1.x, p1.y - w * 0.22);
+      gl.fillStyle(this.pal.flipper, 1);
+      gl.fillCircle(p0.x, p0.y, w / 2);
+      gl.fillCircle(p1.x, p1.y, w / 2);
+      gl.lineStyle(w, this.pal.flipper, 1);
+      gl.lineBetween(p0.x, p0.y, p1.x, p1.y);
+      gl.lineStyle(Math.max(2, w * 0.25), 0xffffff, 0.35);
+      gl.lineBetween(p0.x, p0.y - w * 0.22, p1.x, p1.y - w * 0.22);
     }
 
     // Ball: shadow, sprite scaled by depth, light follows.
@@ -682,6 +717,7 @@ export class TableScene extends Phaser.Scene {
     g.fillStyle(0x000000, 0.4);
     g.fillEllipse(bp.x + 3, bp.y + 7, BALL.radiusPx * 2 * bp.k, BALL.radiusPx * 1.1 * bp.k);
     this.ballSprite.setPosition(bp.x, bp.y).setScale(bp.k);
+    this.ballGlow.setPosition(bp.x, bp.y).setTint(this.pal.walls);
     this.ballLight.setPosition(bp.x, bp.y);
     this.trail.setPosition(bp.x, bp.y);
     const moving = this.gc.phase === 'play' && ball.speed > 4;
@@ -689,8 +725,8 @@ export class TableScene extends Phaser.Scene {
     if (!moving && this.trail.emitting) this.trail.stop();
 
     if (this.gc.phase === 'launch') {
-      g.lineStyle(2, this.pal.accent, 0.6);
-      g.strokeEllipse(bp.x, bp.y, (BALL.radiusPx + 7) * 2 * bp.k, (BALL.radiusPx + 7) * 1.8 * bp.k);
+      gl.lineStyle(2, this.pal.accent, 0.7);
+      gl.strokeEllipse(bp.x, bp.y, (BALL.radiusPx + 7) * 2 * bp.k, (BALL.radiusPx + 7) * 1.8 * bp.k);
     }
   }
 }
