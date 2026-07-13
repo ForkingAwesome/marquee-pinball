@@ -4,6 +4,7 @@ import {
   BALL,
   BUMPERS,
   FLIPPER,
+  LANE,
   ROLLOVERS,
   SLINGS,
   buildWalls,
@@ -15,15 +16,19 @@ import { showForm, showToast } from '@devvit/web/client';
 import type { InitResponse, ScoreResponse } from '../../shared/api';
 import { palette, type Palette } from './palette';
 import { Sfx } from './audio';
+import { project, projectPts, circlePts, type Projected } from './projection';
 
 type BumperPulse = { t: number };
+
+const DMD_H = 148; // backglass panel height (screen space)
 
 export class TableScene extends Phaser.Scene {
   private gc!: GameController;
   private pal!: Palette;
   private sfx = new Sfx();
 
-  private staticG!: Phaser.GameObjects.Graphics;
+  private cabinetG!: Phaser.GameObjects.Graphics;
+  private fieldG!: Phaser.GameObjects.Graphics;
   private dynG!: Phaser.GameObjects.Graphics;
   private scoreText!: Phaser.GameObjects.Text;
   private infoText!: Phaser.GameObjects.Text;
@@ -36,6 +41,9 @@ export class TableScene extends Phaser.Scene {
   private ballSprite!: Phaser.GameObjects.Image;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
+
+  private ballLight!: Phaser.GameObjects.Light;
+  private bumperLights: Phaser.GameObjects.Light[] = [];
 
   private init: InitResponse | null = null;
   private lastResult: ScoreResponse | null = null;
@@ -54,44 +62,56 @@ export class TableScene extends Phaser.Scene {
     this.gc = new GameController(daily);
     void this.loadInit();
 
-    this.cameras.main.setBackgroundColor(this.pal.bg);
+    this.cameras.main.setBackgroundColor(0x07070d);
     this.makeTextures();
 
-    this.staticG = this.add.graphics();
-    this.drawStatic();
+    // Light2D: dim ambient room, pools of light on the playfield.
+    this.lights.enable();
+    this.lights.setAmbientColor(0x9a9ab8);
+    this.ballLight = this.lights.addLight(360, 900, 320, 0xffffff, 1.1);
+    for (const b of BUMPERS) {
+      const p = project(b.x, b.y);
+      this.bumperLights.push(this.lights.addLight(p.x, p.y, 240, this.pal.bumperRing, 0));
+    }
+    const sl = project(180, 1000);
+    const sr = project(540, 1000);
+    this.lights.addLight(sl.x, sl.y, 300, 0xfff2cc, 0.5);
+    this.lights.addLight(sr.x, sr.y, 300, 0xfff2cc, 0.5);
 
-    // Particles under the ball sprite, above the table art.
+    this.cabinetG = this.add.graphics();
+    this.fieldG = this.add.graphics().setLighting(true);
+    this.drawCabinet();
+    this.drawField();
+
     this.trail = this.add.particles(0, 0, 'spark', {
       speed: 8,
-      lifespan: 260,
-      scale: { start: 0.45, end: 0 },
-      alpha: { start: 0.5, end: 0 },
-      frequency: 22,
+      lifespan: 240,
+      scale: { start: 0.4, end: 0 },
+      alpha: { start: 0.45, end: 0 },
+      frequency: 24,
       blendMode: Phaser.BlendModes.ADD,
       tint: this.pal.walls,
       emitting: false,
     });
     this.burst = this.add.particles(0, 0, 'spark', {
-      speed: { min: 60, max: 340 },
-      lifespan: { min: 200, max: 480 },
-      scale: { start: 0.9, end: 0 },
+      speed: { min: 50, max: 300 },
+      lifespan: { min: 180, max: 460 },
+      scale: { start: 0.8, end: 0 },
       blendMode: Phaser.BlendModes.ADD,
       emitting: false,
     });
 
-    this.dynG = this.add.graphics();
+    this.dynG = this.add.graphics().setLighting(true);
     this.ballSprite = this.add.image(-100, -100, 'orb');
 
     this.buildHud(daily.tableNo);
     this.setupInput();
     this.refreshHud();
 
-    // Phaser 4 camera filter: subtle vignette pulls focus to the playfield.
-    this.cameras.main.filters.internal.addVignette(0.5, 0.5, 0.95, 0.38);
+    this.cameras.main.filters.internal.addVignette(0.5, 0.55, 1.0, 0.42);
   }
 
   private makeTextures(): void {
-    // Soft radial spark for particles.
     const spark = this.make.graphics({ x: 0, y: 0 }, false);
     for (let i = 8; i >= 1; i--) {
       spark.fillStyle(0xffffff, i / 24);
@@ -102,48 +122,198 @@ export class TableScene extends Phaser.Scene {
     spark.generateTexture('spark', 32, 32);
     spark.destroy();
 
-    // Metallic ball with specular highlight.
     const r = BALL.radiusPx;
     const orb = this.make.graphics({ x: 0, y: 0 }, false);
     orb.fillStyle(this.pal.ball, 1);
     orb.fillCircle(r + 1, r + 1, r);
-    orb.fillStyle(0xffffff, 0.85);
-    orb.fillCircle(r + 1 - r * 0.35, r + 1 - r * 0.35, r * 0.3);
-    orb.fillStyle(0x000000, 0.18);
-    orb.fillCircle(r + 1 + r * 0.3, r + 1 + r * 0.35, r * 0.42);
+    orb.fillStyle(0xffffff, 0.9);
+    orb.fillCircle(r + 1 - r * 0.35, r + 1 - r * 0.4, r * 0.28);
+    orb.fillStyle(0xffffff, 0.25);
+    orb.fillCircle(r + 1 - r * 0.1, r + 1 - r * 0.15, r * 0.55);
+    orb.fillStyle(0x000000, 0.22);
+    orb.fillCircle(r + 1 + r * 0.32, r + 1 + r * 0.38, r * 0.4);
     orb.generateTexture('orb', r * 2 + 2, r * 2 + 2);
     orb.destroy();
   }
 
+  // ---------- static rendering ----------
+
+  private strokeProjected(g: Phaser.GameObjects.Graphics, pts: Projected[], close: boolean): void {
+    g.beginPath();
+    g.moveTo(pts[0]!.x, pts[0]!.y);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]!.x, pts[i]!.y);
+    if (close) g.closePath();
+    g.strokePath();
+  }
+
+  private fillProjected(g: Phaser.GameObjects.Graphics, pts: Projected[]): void {
+    g.beginPath();
+    g.moveTo(pts[0]!.x, pts[0]!.y);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]!.x, pts[i]!.y);
+    g.closePath();
+    g.fillPath();
+  }
+
+  private drawCabinet(): void {
+    const g = this.cabinetG;
+    g.clear();
+
+    // Room behind everything is the camera bg. Cabinet body: trapezoid around
+    // the playfield with side rails.
+    const tl = project(-30, -40);
+    const tr = project(750, -40);
+    const bl = project(-30, 1340);
+    const br = project(750, 1340);
+
+    g.fillStyle(0x15151f, 1);
+    g.beginPath();
+    g.moveTo(tl.x - 26, tl.y - 14);
+    g.lineTo(tr.x + 26, tr.y - 14);
+    g.lineTo(br.x + 34, br.y + 18);
+    g.lineTo(bl.x - 34, bl.y + 18);
+    g.closePath();
+    g.fillPath();
+
+    // Rail highlights down the sides.
+    g.lineStyle(5, 0x2b2b3d, 1);
+    g.lineBetween(tl.x - 12, tl.y - 8, bl.x - 20, bl.y + 10);
+    g.lineBetween(tr.x + 12, tr.y - 8, br.x + 20, br.y + 10);
+
+    // Backglass / DMD panel.
+    g.fillStyle(0x0a0408, 1);
+    g.fillRoundedRect(14, 8, GAME_W - 28, DMD_H - 16, 12);
+    g.lineStyle(3, 0x2b2b3d, 1);
+    g.strokeRoundedRect(14, 8, GAME_W - 28, DMD_H - 16, 12);
+    // DMD scanline texture.
+    g.lineStyle(1, 0x1a0a10, 0.8);
+    for (let y = 16; y < DMD_H - 14; y += 5) g.lineBetween(20, y, GAME_W - 20, y);
+  }
+
+  private drawField(): void {
+    const g = this.fieldG;
+    g.clear();
+
+    // Playfield deck.
+    const deck = projectPts([
+      [12, -20],
+      [708, -20],
+      [708, 1310],
+      [12, 1310],
+    ]);
+    g.fillStyle(this.pal.bg, 1);
+    this.fillProjected(g, deck);
+    // Depth shading: darker far field, brighter apron.
+    g.fillStyle(0x000000, 0.35);
+    this.fillProjected(g, projectPts([[12, -20], [708, -20], [708, 380], [12, 380]]));
+    g.fillStyle(0xffffff, 0.03);
+    this.fillProjected(g, projectPts([[12, 900], [708, 900], [708, 1310], [12, 1310]]));
+
+    // Painted art: arcs around bumpers, rollover lane guides, drain chevron.
+    g.lineStyle(2, this.pal.accent, 0.28);
+    for (const b of BUMPERS) this.strokeProjected(g, circlePts(b.x, b.y, b.r + 26), true);
+    g.lineStyle(2, this.pal.walls, 0.22);
+    this.strokeProjected(g, circlePts(360, 560, 190), true);
+    for (const r of ROLLOVERS) {
+      const lane = projectPts([
+        [r.x, r.y - 66],
+        [r.x, r.y + 66],
+      ]);
+      g.lineStyle(2, this.pal.accent, 0.3);
+      this.strokeProjected(g, lane, false);
+    }
+    // Drain chevrons.
+    g.lineStyle(2, this.pal.walls, 0.25);
+    this.strokeProjected(g, projectPts([[330, 1200], [360, 1240], [390, 1200]]), false);
+
+    // Walls: extruded look — dark drop shadow pass, then face, then bright core.
+    const walls = buildWalls();
+    for (const pass of [
+      { dx: 0, dy: 7, width: 10, color: 0x000000, alpha: 0.5 },
+      { dx: 0, dy: 0, width: 9, color: this.pal.wallsDim, alpha: 1 },
+      { dx: 0, dy: -2, width: 3, color: this.pal.walls, alpha: 1 },
+    ]) {
+      for (const line of walls) {
+        if (line.oneSided) continue;
+        const pts = projectPts(line.pts).map((p) => ({ ...p, x: p.x + pass.dx, y: p.y + pass.dy }));
+        g.lineStyle(pass.width * (pts[0]!.k + pts[pts.length - 1]!.k) * 0.5, pass.color, pass.alpha);
+        this.strokeProjected(g, pts, line.loop);
+      }
+    }
+
+    // One-way gate: lit strip.
+    for (const line of walls) {
+      if (!line.oneSided) continue;
+      g.lineStyle(3, this.pal.accent, 0.4);
+      this.strokeProjected(g, projectPts(line.pts), false);
+    }
+
+    // Slingshots: shadow, body, rubber edge.
+    for (const s of SLINGS) {
+      const pts = projectPts(s.pts);
+      g.fillStyle(0x000000, 0.45);
+      this.fillProjected(g, pts.map((p) => ({ ...p, y: p.y + 6 })));
+      g.fillStyle(this.pal.sling, 1);
+      this.fillProjected(g, pts);
+      g.lineStyle(4, this.pal.walls, 1);
+      this.strokeProjected(g, pts, true);
+    }
+
+    // Plunger lane bed: subtle brighter strip.
+    const lane = projectPts([
+      [LANE.innerWallX + 6, 560],
+      [700, 560],
+      [700, 1105],
+      [LANE.innerWallX + 6, 1105],
+    ]);
+    g.fillStyle(0xffffff, 0.04);
+    this.fillProjected(g, lane);
+  }
+
+  // ---------- HUD ----------
+
   private buildHud(tableNo: number): void {
+    // DMD-style red score readout in the backglass.
     this.scoreText = this.add
-      .text(GAME_W / 2, 34, '0', {
+      .text(GAME_W / 2, 26, '0', {
         fontFamily: 'Courier New, monospace',
-        fontSize: '46px',
+        fontSize: '48px',
         fontStyle: 'bold',
-        color: this.pal.text,
+        color: '#ff4422',
       })
       .setOrigin(0.5, 0);
+    this.scoreText.enableFilters();
+    this.scoreText.filters?.internal.addGlow(0xff2200, 2, 0);
+
     this.infoText = this.add
-      .text(GAME_W / 2, 88, `TABLE #${tableNo}`, {
+      .text(GAME_W / 2, 82, `TABLE #${tableNo}`, {
         fontFamily: 'Courier New, monospace',
-        fontSize: '19px',
-        color: this.pal.subtext,
+        fontSize: '18px',
+        color: '#c25a3a',
       })
       .setOrigin(0.5, 0);
+
     this.marqueeText = this.add
-      .text(GAME_W / 2, 122, '', {
+      .text(GAME_W / 2, 110, '', {
         fontFamily: 'Courier New, monospace',
-        fontSize: '19px',
+        fontSize: '18px',
         color: '#ffd700',
       })
       .setOrigin(0.5, 0);
-    // Phaser 4 glow filter makes the marquee literally glow.
     this.marqueeText.enableFilters();
     this.marqueeText.filters?.internal.addGlow(0xffd700, 3, 0);
 
+    this.spotBtn = this.add
+      .text(GAME_W / 2, 134, '', {
+        fontFamily: 'Courier New, monospace',
+        fontSize: '15px',
+        color: '#67e8f9',
+      })
+      .setOrigin(0.5, 0)
+      .setInteractive({ useHandCursor: true });
+    this.spotBtn.on('pointerdown', () => void this.pickSpotlight());
+
     this.promptText = this.add
-      .text(GAME_W / 2, 856, '', {
+      .text(GAME_W / 2, 840, '', {
         fontFamily: 'Courier New, monospace',
         fontSize: '25px',
         color: this.pal.text,
@@ -151,7 +321,7 @@ export class TableScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0.5);
     this.boardText = this.add
-      .text(GAME_W / 2, 560, '', {
+      .text(GAME_W / 2, 520, '', {
         fontFamily: 'Courier New, monospace',
         fontSize: '20px',
         color: this.pal.subtext,
@@ -159,25 +329,15 @@ export class TableScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0);
     this.muteBtn = this.add
-      .text(GAME_W - 16, 16, '🔊', { fontSize: '26px' })
+      .text(GAME_W - 20, DMD_H + 6, '🔊', { fontSize: '24px' })
       .setOrigin(1, 0)
       .setInteractive({ useHandCursor: true });
     this.muteBtn.on('pointerdown', () => {
       const muted = this.sfx.toggleMute();
       this.muteBtn.setText(muted ? '🔇' : '🔊');
     });
-    this.spotBtn = this.add
-      .text(GAME_W / 2, 152, '', {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '18px',
-        color: '#67e8f9',
-      })
-      .setOrigin(0.5, 0)
-      .setInteractive({ useHandCursor: true });
-    this.spotBtn.on('pointerdown', () => void this.pickSpotlight());
   }
 
-  // The reigning champ picks which community shines on today's marquee.
   private async pickSpotlight(): Promise<void> {
     if (!this.isChamp()) return;
     const res = await showForm({
@@ -185,22 +345,17 @@ export class TableScene extends Phaser.Scene {
       description: 'You own the marquee today. Pick a community to shine the spotlight on.',
       acceptLabel: 'Shine',
       fields: [
-        {
-          type: 'string',
-          name: 'subreddit',
-          label: 'Subreddit (without r/)',
-          required: true,
-        },
+        { type: 'string', name: 'subreddit', label: 'Subreddit (without r/)', required: true },
       ],
     });
     if (res.action !== 'SUBMITTED') return;
-    const name = String(res.values.subreddit ?? '').replace(/^r\//i, '').trim();
+    const name = String(res.values.subreddit ?? '')
+      .replace(/^r\//i, '')
+      .trim();
     const ok = await postSpotlight(name);
     if (ok) {
       showToast(`Spotlight set: r/${name}`);
-      if (this.init?.marquee) {
-        this.init.marquee.spotlight = { kind: 'subreddit', value: name };
-      }
+      if (this.init?.marquee) this.init.marquee.spotlight = { kind: 'subreddit', value: name };
     } else {
       showToast('Could not set spotlight — check the subreddit name');
     }
@@ -226,6 +381,8 @@ export class TableScene extends Phaser.Scene {
     });
     this.refreshHud();
   }
+
+  // ---------- input ----------
 
   private setupInput(): void {
     this.input.addPointer(2);
@@ -304,15 +461,18 @@ export class TableScene extends Phaser.Scene {
     this.setFlip(1, right);
   }
 
+  // ---------- per-frame ----------
+
   override update(_time: number, deltaMs: number): void {
     const events = this.gc.step(Math.min(deltaMs, 50));
     this.handleEvents(events);
     this.drawDynamic(deltaMs);
   }
 
-  private popScore(x: number, y: number, value: number, color: string): void {
+  private popScore(tx: number, ty: number, value: number, color: string): void {
+    const p = project(tx, ty);
     const t = this.add
-      .text(x, y, `+${value}`, {
+      .text(p.x, p.y, `+${value}`, {
         fontFamily: 'Courier New, monospace',
         fontSize: '22px',
         fontStyle: 'bold',
@@ -321,7 +481,7 @@ export class TableScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5);
     this.tweens.add({
       targets: t,
-      y: y - 60,
+      y: p.y - 56,
       alpha: 0,
       duration: 600,
       ease: 'Cubic.easeOut',
@@ -339,25 +499,35 @@ export class TableScene extends Phaser.Scene {
           this.bumperStreak++;
           const idx = BUMPERS.findIndex((b) => b.x === e.x && b.y === e.y);
           this.pulses.set(idx, { t: 1 });
+          const light = this.bumperLights[idx];
+          if (light) {
+            light.intensity = 2.0;
+            this.tweens.add({ targets: light, intensity: 0, duration: 340 });
+          }
+          const p = project(e.x, e.y);
           this.burst.setParticleTint(this.pal.bumperRing);
-          this.burst.explode(14, e.x, e.y);
+          this.burst.explode(14, p.x, p.y);
           this.popScore(e.x, e.y - 44, e.value, this.pal.text);
           this.cameras.main.shake(60, 0.0035);
           this.sfx.bumper(this.bumperStreak);
           break;
         }
-        case 'sling':
+        case 'sling': {
+          const p = project(e.x, e.y);
           this.burst.setParticleTint(this.pal.walls);
-          this.burst.explode(10, e.x, e.y);
+          this.burst.explode(10, p.x, p.y);
           this.popScore(e.x, e.y - 36, e.value, this.pal.text);
           this.sfx.sling();
           break;
-        case 'rollover':
+        }
+        case 'rollover': {
+          const p = project(e.x, e.y);
           this.burst.setParticleTint(this.pal.accent);
-          this.burst.explode(12, e.x, e.y);
+          this.burst.explode(12, p.x, p.y);
           this.popScore(e.x, e.y + 40, e.value, this.pal.text);
           this.sfx.rollover();
           break;
+        }
         case 'multiplier': {
           this.sfx.multiplier();
           this.cameras.main.flash(140, 40, 30, 90);
@@ -432,69 +602,28 @@ export class TableScene extends Phaser.Scene {
     }
   }
 
-  private drawStatic(): void {
-    const g = this.staticG;
-    g.clear();
-
-    // Neon tube walls: wide dim under-stroke + bright core.
-    for (const pass of [
-      { width: 9, color: this.pal.wallsDim, alpha: 0.9 },
-      { width: 3, color: this.pal.walls, alpha: 1 },
-    ]) {
-      g.lineStyle(pass.width, pass.color, pass.alpha);
-      for (const line of buildWalls()) {
-        if (line.oneSided) continue;
-        const pts = line.loop ? [...line.pts, line.pts[0]!] : line.pts;
-        g.beginPath();
-        g.moveTo(pts[0]![0], pts[0]![1]);
-        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]![0], pts[i]![1]);
-        g.strokePath();
-      }
-    }
-
-    // One-way gate: faint lit strip.
-    g.lineStyle(2, this.pal.accent, 0.35);
-    for (const line of buildWalls()) {
-      if (!line.oneSided) continue;
-      const pts = line.pts;
-      g.beginPath();
-      g.moveTo(pts[0]![0], pts[0]![1]);
-      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]![0], pts[i]![1]);
-      g.strokePath();
-    }
-
-    // Slingshot bodies.
-    for (const s of SLINGS) {
-      g.fillStyle(this.pal.sling, 1);
-      g.fillTriangle(
-        s.pts[0]![0], s.pts[0]![1],
-        s.pts[1]![0], s.pts[1]![1],
-        s.pts[2]![0], s.pts[2]![1]
-      );
-      g.lineStyle(3, this.pal.walls, 0.9);
-      g.strokeTriangle(
-        s.pts[0]![0], s.pts[0]![1],
-        s.pts[1]![0], s.pts[1]![1],
-        s.pts[2]![0], s.pts[2]![1]
-      );
-    }
-  }
-
   private drawDynamic(deltaMs: number): void {
     const g = this.dynG;
     g.clear();
 
-    // Bumpers with hit pulses.
+    // Bumpers: skirt shadow, body, dome, cap — all projected ellipses.
     for (let i = 0; i < BUMPERS.length; i++) {
       const b = BUMPERS[i]!;
       const pulse = this.pulses.get(i);
       const k = pulse ? Math.max(0, pulse.t) : 0;
+      const c = project(b.x, b.y);
+      const rx = b.r * c.k;
+      const ry = rx * 0.82;
+      g.fillStyle(0x000000, 0.45);
+      g.fillEllipse(c.x + 2, c.y + 7, rx * 2.1, ry * 1.9);
       g.fillStyle(this.pal.bumper, 1);
-      g.fillCircle(b.x, b.y, b.r);
+      g.fillEllipse(c.x, c.y, rx * 2, ry * 2);
       g.lineStyle(3 + 3 * k, this.pal.bumperRing, 1);
-      g.strokeCircle(b.x, b.y, b.r + 6 * k);
-      g.fillStyle(this.pal.bumperRing, 0.5 + 0.5 * k);
-      g.fillCircle(b.x, b.y, b.r * 0.35);
+      g.strokeEllipse(c.x, c.y, rx * 2 + 6 * k, ry * 2 + 5 * k);
+      g.fillStyle(this.pal.bumperRing, 0.55 + 0.45 * k);
+      g.fillEllipse(c.x, c.y - ry * 0.25, rx * 0.9, ry * 0.8);
+      g.fillStyle(0xffffff, 0.35 + 0.4 * k);
+      g.fillEllipse(c.x - rx * 0.2, c.y - ry * 0.45, rx * 0.4, ry * 0.3);
       if (pulse) {
         pulse.t -= deltaMs / 260;
         if (pulse.t <= 0) this.pulses.delete(i);
@@ -505,50 +634,63 @@ export class TableScene extends Phaser.Scene {
     for (let i = 0; i < ROLLOVERS.length; i++) {
       const r = ROLLOVERS[i]!;
       const lit = this.gc.lit[i] === true;
+      const c = project(r.x, r.y);
+      const rr = r.r * 0.55 * c.k;
       if (lit) {
-        g.fillStyle(this.pal.accent, 0.9);
-        g.fillCircle(r.x, r.y, r.r * 0.55);
+        g.fillStyle(this.pal.accent, 0.95);
+        g.fillEllipse(c.x, c.y, rr * 2, rr * 1.7);
       }
       g.lineStyle(2, this.pal.accent, lit ? 1 : 0.5);
-      g.strokeCircle(r.x, r.y, r.r * 0.55);
+      g.strokeEllipse(c.x, c.y, rr * 2, rr * 1.7);
     }
 
-    // Plunger charge meter.
+    // Plunger charge meter on the right rail.
     if (this.gc.phase === 'launch') {
-      const h = 220 * this.gc.charge;
+      const base = project(720, 1180);
+      const h = 200 * this.gc.charge;
       g.fillStyle(0xff5544, 0.95);
-      g.fillRect(GAME_W - 30, 1240 - h, 18, h);
+      g.fillRect(base.x + 8, base.y - h, 14, h);
       g.lineStyle(2, this.pal.walls, 0.7);
-      g.strokeRect(GAME_W - 30, 1020, 18, 220);
+      g.strokeRect(base.x + 8, base.y - 200, 14, 200);
     }
 
-    // Flippers: neon capsules.
+    // Flippers: projected capsules with shadow.
     for (const side of [0, 1] as const) {
       const f = this.gc.world.flippers[side];
       const angle = this.gc.world.flipperAngle(side);
-      const tipX = f.pivotPx.x + f.dir * FLIPPER.lengthPx * Math.cos(angle);
-      const tipY = f.pivotPx.y - f.dir * FLIPPER.lengthPx * Math.sin(angle);
-      g.lineStyle(FLIPPER.radiusPx * 2 + 8, this.pal.wallsDim, 0.8);
-      g.lineBetween(f.pivotPx.x, f.pivotPx.y, tipX, tipY);
+      const tipTx = f.pivotPx.x + f.dir * FLIPPER.lengthPx * Math.cos(angle);
+      const tipTy = f.pivotPx.y - f.dir * FLIPPER.lengthPx * Math.sin(angle);
+      const p0 = project(f.pivotPx.x, f.pivotPx.y);
+      const p1 = project(tipTx, tipTy);
+      const w = FLIPPER.radiusPx * (p0.k + p1.k); // avg * 2
+      g.lineStyle(w + 6, 0x000000, 0.4);
+      g.lineBetween(p0.x + 2, p0.y + 6, p1.x + 2, p1.y + 6);
+      g.lineStyle(w + 6, this.pal.wallsDim, 0.85);
+      g.lineBetween(p0.x, p0.y, p1.x, p1.y);
       g.fillStyle(this.pal.flipper, 1);
-      g.fillCircle(f.pivotPx.x, f.pivotPx.y, FLIPPER.radiusPx);
-      g.fillCircle(tipX, tipY, FLIPPER.radiusPx);
-      g.lineStyle(FLIPPER.radiusPx * 2, this.pal.flipper, 1);
-      g.lineBetween(f.pivotPx.x, f.pivotPx.y, tipX, tipY);
+      g.fillCircle(p0.x, p0.y, w / 2);
+      g.fillCircle(p1.x, p1.y, w / 2);
+      g.lineStyle(w, this.pal.flipper, 1);
+      g.lineBetween(p0.x, p0.y, p1.x, p1.y);
+      g.lineStyle(Math.max(2, w * 0.25), 0xffffff, 0.25);
+      g.lineBetween(p0.x, p0.y - w * 0.22, p1.x, p1.y - w * 0.22);
     }
 
-    // Ball sprite + speed-reactive trail.
+    // Ball: shadow, sprite scaled by depth, light follows.
     const ball = this.gc.world.ball();
-    this.ballSprite.setPosition(ball.x, ball.y);
-    this.trail.setPosition(ball.x, ball.y);
+    const bp = project(ball.x, ball.y);
+    g.fillStyle(0x000000, 0.4);
+    g.fillEllipse(bp.x + 3, bp.y + 7, BALL.radiusPx * 2 * bp.k, BALL.radiusPx * 1.1 * bp.k);
+    this.ballSprite.setPosition(bp.x, bp.y).setScale(bp.k);
+    this.ballLight.setPosition(bp.x, bp.y);
+    this.trail.setPosition(bp.x, bp.y);
     const moving = this.gc.phase === 'play' && ball.speed > 4;
     if (moving && !this.trail.emitting) this.trail.start();
     if (!moving && this.trail.emitting) this.trail.stop();
 
-    // Launch hint ring.
     if (this.gc.phase === 'launch') {
       g.lineStyle(2, this.pal.accent, 0.6);
-      g.strokeCircle(ball.x, ball.y, BALL.radiusPx + 6);
+      g.strokeEllipse(bp.x, bp.y, (BALL.radiusPx + 7) * 2 * bp.k, (BALL.radiusPx + 7) * 1.8 * bp.k);
     }
   }
 }
