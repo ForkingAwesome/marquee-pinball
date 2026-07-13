@@ -37,6 +37,7 @@ export class GameController {
   charging = false;
   lit: boolean[] = ROLLOVERS.map(() => false);
   elapsedMs = 0;
+  stats = { bumpers: 0, slings: 0, rollovers: 0 };
 
   private cooldowns = new Map<string, number>();
 
@@ -85,6 +86,7 @@ export class GameController {
     this.charging = false;
     this.lit = ROLLOVERS.map(() => false);
     this.elapsedMs = 0;
+    this.stats = { bumpers: 0, slings: 0, rollovers: 0 };
     this.cooldowns.clear();
     this.world.resetBall();
   }
@@ -119,6 +121,7 @@ export class GameController {
           this.world.addBallVelocity(nx * BUMPER_KICK, -ny * BUMPER_KICK);
           const value = this.bumperValue() * this.multiplier;
           this.score += value;
+          this.stats.bumpers++;
           events.push({ type: 'bumper', x: bp.x, y: bp.y, value });
         }
       }
@@ -131,6 +134,7 @@ export class GameController {
           this.world.addBallVelocity(s.kick.x, s.kick.y);
           const value = SCORE.sling * this.multiplier;
           this.score += value;
+          this.stats.slings++;
           events.push({ type: 'sling', x: s.zone.x, y: s.zone.y, value });
         }
       }
@@ -143,6 +147,7 @@ export class GameController {
           this.lit[i] = true;
           const value = SCORE.rollover * this.multiplier;
           this.score += value;
+          this.stats.rollovers++;
           events.push({ type: 'rollover', x: r.x, y: r.y, value, index: i });
           if (this.lit.every(Boolean)) {
             this.multiplier = Math.min(SCORE.allLitMultiplierCap, this.multiplier + 1);

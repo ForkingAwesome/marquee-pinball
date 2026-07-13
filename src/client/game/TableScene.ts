@@ -10,6 +10,8 @@ import {
 } from './constants';
 import { GameController, type GameEvent } from './GameController';
 import { getDailyConfig, utcDateKey } from '../../shared/daily';
+import { fetchInit, postScore } from '../net';
+import type { InitResponse, ScoreResponse } from '../../shared/api';
 
 type Flash = { x: number; y: number; r: number; t: number };
 
@@ -20,7 +22,11 @@ export class TableScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text;
   private infoText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
+  private marqueeText!: Phaser.GameObjects.Text;
+  private boardText!: Phaser.GameObjects.Text;
   private flashes: Flash[] = [];
+  private init: InitResponse | null = null;
+  private lastResult: ScoreResponse | null = null;
 
   constructor() {
     super('Table');
@@ -29,6 +35,7 @@ export class TableScene extends Phaser.Scene {
   create(): void {
     const daily = getDailyConfig(utcDateKey(new Date()));
     this.gc = new GameController(daily);
+    void this.loadInit();
 
     this.staticG = this.add.graphics();
     this.dynG = this.add.graphics();
@@ -41,10 +48,30 @@ export class TableScene extends Phaser.Scene {
       .text(GAME_W / 2, 92, '', { fontFamily: 'monospace', fontSize: '20px', color: '#8899cc' })
       .setOrigin(0.5, 0);
     this.promptText = this.add
-      .text(GAME_W / 2, 860, '', { fontFamily: 'monospace', fontSize: '26px', color: '#ffcc44' })
+      .text(GAME_W / 2, 860, '', { fontFamily: 'monospace', fontSize: '26px', color: '#ffcc44', align: 'center' })
       .setOrigin(0.5, 0.5);
+    this.marqueeText = this.add
+      .text(GAME_W / 2, 130, '', { fontFamily: 'monospace', fontSize: '20px', color: '#ffd700' })
+      .setOrigin(0.5, 0);
+    this.boardText = this.add
+      .text(GAME_W / 2, 600, '', { fontFamily: 'monospace', fontSize: '20px', color: '#aabbee', align: 'center' })
+      .setOrigin(0.5, 0);
 
     this.setupInput();
+    this.refreshHud();
+  }
+
+  private async loadInit(): Promise<void> {
+    this.init = await fetchInit();
+    this.refreshHud();
+  }
+
+  private async submitFinalScore(): Promise<void> {
+    this.lastResult = await postScore({
+      score: this.gc.score,
+      durationMs: this.gc.elapsedMs,
+      stats: this.gc.stats,
+    });
     this.refreshHud();
   }
 
@@ -126,6 +153,9 @@ export class TableScene extends Phaser.Scene {
         case 'drain':
           this.cameras.main.shake(150, 0.006);
           break;
+        case 'gameover':
+          void this.submitFinalScore();
+          break;
         default:
           break;
       }
@@ -143,9 +173,36 @@ export class TableScene extends Phaser.Scene {
     if (this.gc.phase === 'launch') {
       this.promptText.setText('HOLD & RELEASE TO LAUNCH');
     } else if (this.gc.phase === 'gameover') {
-      this.promptText.setText(`GAME OVER — ${this.gc.score.toLocaleString('en-US')}\nTAP TO PLAY AGAIN`);
+      const lines = [`GAME OVER — ${this.gc.score.toLocaleString('en-US')}`];
+      const r = this.lastResult;
+      if (r?.accepted) {
+        if (r.beatMarquee) lines.push('🔥 YOU BEAT THE MARQUEE SCORE!');
+        if (r.rank) lines.push(`TODAY'S RANK: #${r.rank}`);
+      } else if (this.init && !this.init.loggedIn) {
+        lines.push('LOG IN TO ENTER THE BOARD');
+      }
+      lines.push('TAP TO PLAY AGAIN');
+      this.promptText.setText(lines.join('\n'));
     } else {
       this.promptText.setText('');
+    }
+
+    // Marquee banner
+    const m = this.lastResult ? this.init?.marquee : this.init?.marquee;
+    if (m) {
+      const spot = m.spotlight && m.spotlight.kind === 'subreddit' ? ` · 🔦 r/${m.spotlight.value}` : '';
+      this.marqueeText.setText(`👑 u/${m.username} · ${m.score.toLocaleString('en-US')}${spot}`);
+    } else if (this.init) {
+      this.marqueeText.setText('👑 MARQUEE UNCLAIMED — TOP THE BOARD TO OWN IT');
+    }
+
+    // Leaderboard panel (only while idle at gameover)
+    if (this.gc.phase === 'gameover') {
+      const top = this.lastResult?.top ?? this.init?.top ?? [];
+      const rows = top.slice(0, 5).map((e) => `#${e.rank}  u/${e.username}  ${e.score.toLocaleString('en-US')}`);
+      this.boardText.setText(rows.length ? ['— TODAY —', ...rows].join('\n') : '');
+    } else {
+      this.boardText.setText('');
     }
   }
 

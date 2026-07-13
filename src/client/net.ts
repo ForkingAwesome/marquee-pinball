@@ -1,0 +1,29 @@
+// Thin API client. Fails soft: when running standalone (local vite, no Devvit
+// server) every call resolves to null and the game stays fully playable.
+import type { InitResponse, ScoreRequest, ScoreResponse } from '../shared/api';
+
+export async function fetchInit(): Promise<InitResponse | null> {
+  try {
+    const r = await fetch('/api/init');
+    if (!r.ok) return null;
+    const j = (await r.json()) as InitResponse;
+    return j.type === 'init' ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function postScore(req: ScoreRequest): Promise<ScoreResponse | null> {
+  try {
+    const r = await fetch('/api/score', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as ScoreResponse;
+    return j.type === 'score' ? j : null;
+  } catch {
+    return null;
+  }
+}
