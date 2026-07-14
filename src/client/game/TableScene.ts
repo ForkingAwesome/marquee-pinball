@@ -29,7 +29,7 @@ function lighten(color: number, f: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-const DMD_H = 148; // backglass panel height (screen space)
+const DMD_H = 176; // backglass panel height (screen space)
 
 export class TableScene extends Phaser.Scene {
   private gc!: GameController;
@@ -175,14 +175,14 @@ export class TableScene extends Phaser.Scene {
         const hPx = (Math.max(...ys) - Math.min(...ys)) * 1.1 * c.k;
         const img = this.add.image(c.x, c.y, 'sling');
         img.setDisplaySize(wPx, hPx);
-        if (i === 1) img.setFlipX(true);
+        if (i === 0) img.setFlipX(true);
       }
     }
     if (this.useArt.rollover) {
       for (const r of ROLLOVERS) {
         const c = project(r.x, r.y);
         const img = this.add.image(c.x, c.y, 'rollover', 0);
-        img.setDisplaySize(r.r * 1.9 * c.k, r.r * 1.9 * c.k);
+        img.setDisplaySize(r.r * 2.7 * c.k, r.r * 2.7 * c.k);
         this.rolloverSprites.push(img);
       }
     }
@@ -300,8 +300,9 @@ export class TableScene extends Phaser.Scene {
     g.lineBetween(tr.x + 12, tr.y - 8, br.x + 20, br.y + 10);
 
     if (this.textures.exists('scoreboard')) {
-      this.add.image(GAME_W / 2, (DMD_H - 6) / 2 + 4, 'scoreboard')
-        .setDisplaySize(GAME_W - 24, DMD_H - 12);
+      this.add
+        .image(GAME_W / 2, DMD_H / 2 + 2, 'scoreboard')
+        .setDisplaySize(GAME_W - 24, DMD_H - 14);
       return;
     }
     // Scoreboard card: bright rounded panel with chunky ink outline.
@@ -869,8 +870,6 @@ export class TableScene extends Phaser.Scene {
           const sz = b0.r * 2.6 * c0.k * (1 + 0.12 * k0);
           spr.setDisplaySize(sz, sz);
         }
-        g.fillStyle(0x000000, 0.25);
-        g.fillEllipse(c0.x + 2, c0.y + 8 * c0.k, b0.r * 2 * c0.k, b0.r * 1.1 * c0.k);
         if (pulse0) {
           pulse0.t -= deltaMs / 260;
           if (pulse0.t <= 0) this.pulses.delete(i);
@@ -944,9 +943,6 @@ export class TableScene extends Phaser.Scene {
           spr.setRotation(Math.atan2(q1.y - q0.y, q1.x - q0.x));
           spr.setScale(scale, scale * 0.95);
         }
-        g.fillStyle(0x000000, 0.3);
-        g.lineStyle(FLIPPER.radiusPx * (q0.k + q1.k) + 4, 0x000000, 0.3);
-        g.lineBetween(q0.x + 2, q0.y + 6, q1.x + 2, q1.y + 6);
         continue;
       }
       const f = this.gc.world.flippers[side];
@@ -974,7 +970,9 @@ export class TableScene extends Phaser.Scene {
     const bp = project(ball.x, ball.y);
     g.fillStyle(0x000000, 0.4);
     g.fillEllipse(bp.x + 3, bp.y + 7, BALL.radiusPx * 2 * bp.k, BALL.radiusPx * 1.1 * bp.k);
-    this.ballSprite.setPosition(bp.x, bp.y).setScale(bp.k);
+    this.ballSprite.setPosition(bp.x, bp.y);
+    const ballDia = (BALL.radiusPx * 2 + 2) * bp.k;
+    this.ballSprite.setDisplaySize(ballDia, ballDia);
     const ballSkin = SKINS.find(
       (k) => k.id === localStorage.getItem('skin.selected') && k.kind === 'ball'
     );
