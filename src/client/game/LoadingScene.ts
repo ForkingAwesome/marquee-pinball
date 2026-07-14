@@ -28,8 +28,9 @@ export class LoadingScene extends Phaser.Scene {
       if (file.key === 'logo') this.artOk.logo = false;
     });
     for (const f of ART_FILES) {
-      if (f.key === 'ui-icons' || f.key === 'mission-icons') {
-        this.load.spritesheet(f.key, artUrl(f), { frameWidth: 256, frameHeight: 682 });
+      const sheet = 'sheet' in f ? f.sheet : null;
+      if (sheet) {
+        this.load.spritesheet(f.key, artUrl(f), { frameWidth: sheet.fw, frameHeight: sheet.fh });
       } else {
         this.load.image(f.key, artUrl(f));
       }

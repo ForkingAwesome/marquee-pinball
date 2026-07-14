@@ -54,6 +54,10 @@ export class TableScene extends Phaser.Scene {
 
   private ballSprite!: Phaser.GameObjects.Image;
   private deckArt: Phaser.GameObjects.TileSprite | null = null;
+  private bumperSprites: Phaser.GameObjects.Image[] = [];
+  private rolloverSprites: Phaser.GameObjects.Image[] = [];
+  private flipperSprites: Phaser.GameObjects.Image[] = [];
+  private useArt = { ball: false, bumper: false, flipper: false, sling: false, rollover: false };
   private ballGlow!: Phaser.GameObjects.Image;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -129,7 +133,8 @@ export class TableScene extends Phaser.Scene {
     this.drawCabinet();
     this.drawField();
 
-    this.trail = this.add.particles(0, 0, 'spark', {
+    const sparkKey = this.textures.exists('spark-art') ? 'spark-art' : 'spark';
+    this.trail = this.add.particles(0, 0, sparkKey, {
       speed: 8,
       lifespan: 240,
       scale: { start: 0.4, end: 0 },
@@ -139,7 +144,7 @@ export class TableScene extends Phaser.Scene {
       tint: this.pal.walls,
       emitting: false,
     });
-    this.burst = this.add.particles(0, 0, 'spark', {
+    this.burst = this.add.particles(0, 0, sparkKey, {
       speed: { min: 50, max: 300 },
       lifespan: { min: 180, max: 460 },
       scale: { start: 0.8, end: 0 },
@@ -148,6 +153,52 @@ export class TableScene extends Phaser.Scene {
     });
 
     this.dynG = this.add.graphics().setLighting(true);
+
+    // Art-sprite elements (created once; positions are static under projection).
+    if (this.useArt.bumper) {
+      for (const b of BUMPERS) {
+        const c = project(b.x, b.y);
+        const img = this.add.image(c.x, c.y - 6 * c.k, 'bumper', 0);
+        img.setDisplaySize(b.r * 2.6 * c.k, b.r * 2.6 * c.k);
+        this.bumperSprites.push(img);
+      }
+    }
+    if (this.useArt.sling) {
+      for (let i = 0; i < SLINGS.length; i++) {
+        const sl = SLINGS[i]!;
+        const xs = sl.pts.map((q) => q[0]);
+        const ys = sl.pts.map((q) => q[1]);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const c = project(cx, cy);
+        const wPx = (Math.max(...xs) - Math.min(...xs)) * 1.15 * c.k;
+        const hPx = (Math.max(...ys) - Math.min(...ys)) * 1.1 * c.k;
+        const img = this.add.image(c.x, c.y, 'sling');
+        img.setDisplaySize(wPx, hPx);
+        if (i === 1) img.setFlipX(true);
+      }
+    }
+    if (this.useArt.rollover) {
+      for (const r of ROLLOVERS) {
+        const c = project(r.x, r.y);
+        const img = this.add.image(c.x, c.y, 'rollover', 0);
+        img.setDisplaySize(r.r * 1.9 * c.k, r.r * 1.9 * c.k);
+        this.rolloverSprites.push(img);
+      }
+    }
+    if (this.textures.exists('launcher')) {
+      const c = project(664, 1055);
+      this.add.image(c.x, c.y, 'launcher').setDisplaySize(52 * c.k, 104 * c.k);
+    }
+    if (this.useArt.flipper) {
+      for (const side of [0, 1] as const) {
+        const img = this.add.image(-100, -100, 'flipper');
+        img.setOrigin(160 / 1024, 0.5);
+        if (side === 1) img.setFlipY(true);
+        this.flipperSprites.push(img);
+      }
+    }
+
     this.dynGlowG = this.add.graphics(); // emissive dynamic layer
     for (const lamp of [sl, sr]) {
       this.add
@@ -162,7 +213,8 @@ export class TableScene extends Phaser.Scene {
       .setScale(6)
       .setAlpha(0.08)
       .setBlendMode(Phaser.BlendModes.ADD);
-    this.ballSprite = this.add.image(-100, -100, 'orb');
+    this.ballSprite = this.add.image(-100, -100, this.useArt.ball ? 'ball' : 'orb');
+    if (this.useArt.ball) this.ballSprite.setDisplaySize(BALL.radiusPx * 2 + 2, BALL.radiusPx * 2 + 2);
 
     this.buildHud(daily.tableNo);
     this.setupInput();
@@ -173,6 +225,13 @@ export class TableScene extends Phaser.Scene {
   }
 
   private makeTextures(): void {
+    this.useArt = {
+      ball: this.textures.exists('ball'),
+      bumper: this.textures.exists('bumper'),
+      flipper: this.textures.exists('flipper'),
+      sling: this.textures.exists('sling'),
+      rollover: this.textures.exists('rollover'),
+    };
     const spark = this.make.graphics({ x: 0, y: 0 }, false);
     for (let i = 8; i >= 1; i--) {
       spark.fillStyle(0xffffff, i / 24);
@@ -240,6 +299,11 @@ export class TableScene extends Phaser.Scene {
     g.lineBetween(tl.x - 12, tl.y - 8, bl.x - 20, bl.y + 10);
     g.lineBetween(tr.x + 12, tr.y - 8, br.x + 20, br.y + 10);
 
+    if (this.textures.exists('scoreboard')) {
+      this.add.image(GAME_W / 2, (DMD_H - 6) / 2 + 4, 'scoreboard')
+        .setDisplaySize(GAME_W - 24, DMD_H - 12);
+      return;
+    }
     // Scoreboard card: bright rounded panel with chunky ink outline.
     g.fillStyle(0x000000, 0.25);
     g.fillRoundedRect(18, 14, GAME_W - 36, DMD_H - 18, 18);
@@ -321,6 +385,7 @@ export class TableScene extends Phaser.Scene {
 
     // Slingshots: shadow, body, rubber edge.
     for (const s of SLINGS) {
+      if (this.useArt.sling) break;
       const pts = projectPts(s.pts);
       g.fillStyle(0x000000, 0.45);
       this.fillProjected(g, pts.map((p) => ({ ...p, y: p.y + 6 })));
@@ -793,6 +858,25 @@ export class TableScene extends Phaser.Scene {
 
     // Bumpers: skirt shadow, body, dome, cap — all projected ellipses.
     for (let i = 0; i < BUMPERS.length; i++) {
+      if (this.useArt.bumper) {
+        const b0 = BUMPERS[i]!;
+        const c0 = project(b0.x, b0.y);
+        const pulse0 = this.pulses.get(i);
+        const k0 = pulse0 ? Math.max(0, pulse0.t) : 0;
+        const spr = this.bumperSprites[i];
+        if (spr) {
+          spr.setFrame(k0 > 0.15 ? 1 : 0);
+          const sz = b0.r * 2.6 * c0.k * (1 + 0.12 * k0);
+          spr.setDisplaySize(sz, sz);
+        }
+        g.fillStyle(0x000000, 0.25);
+        g.fillEllipse(c0.x + 2, c0.y + 8 * c0.k, b0.r * 2 * c0.k, b0.r * 1.1 * c0.k);
+        if (pulse0) {
+          pulse0.t -= deltaMs / 260;
+          if (pulse0.t <= 0) this.pulses.delete(i);
+        }
+        continue;
+      }
       const b = BUMPERS[i]!;
       const pulse = this.pulses.get(i);
       const k = pulse ? Math.max(0, pulse.t) : 0;
@@ -819,6 +903,10 @@ export class TableScene extends Phaser.Scene {
 
     // Rollover lights.
     for (let i = 0; i < ROLLOVERS.length; i++) {
+      if (this.useArt.rollover) {
+        this.rolloverSprites[i]?.setFrame(this.gc.lit[i] ? 1 : 0);
+        continue;
+      }
       const r = ROLLOVERS[i]!;
       const lit = this.gc.lit[i] === true;
       const c = project(r.x, r.y);
@@ -841,6 +929,26 @@ export class TableScene extends Phaser.Scene {
 
     // Flippers: projected capsules with shadow.
     for (const side of [0, 1] as const) {
+      if (this.useArt.flipper) {
+        const f0 = this.gc.world.flippers[side];
+        const a0 = this.gc.world.flipperAngle(side);
+        const tipTx0 = f0.pivotPx.x + f0.dir * FLIPPER.lengthPx * Math.cos(a0);
+        const tipTy0 = f0.pivotPx.y - f0.dir * FLIPPER.lengthPx * Math.sin(a0);
+        const q0 = project(f0.pivotPx.x, f0.pivotPx.y);
+        const q1 = project(tipTx0, tipTy0);
+        const spr = this.flipperSprites[side];
+        if (spr) {
+          const reach = Math.hypot(q1.x - q0.x, q1.y - q0.y) + FLIPPER.radiusPx * q1.k;
+          const scale = reach / (1024 - 160);
+          spr.setPosition(q0.x, q0.y);
+          spr.setRotation(Math.atan2(q1.y - q0.y, q1.x - q0.x));
+          spr.setScale(scale, scale * 0.95);
+        }
+        g.fillStyle(0x000000, 0.3);
+        g.lineStyle(FLIPPER.radiusPx * (q0.k + q1.k) + 4, 0x000000, 0.3);
+        g.lineBetween(q0.x + 2, q0.y + 6, q1.x + 2, q1.y + 6);
+        continue;
+      }
       const f = this.gc.world.flippers[side];
       const angle = this.gc.world.flipperAngle(side);
       const tipTx = f.pivotPx.x + f.dir * FLIPPER.lengthPx * Math.cos(angle);
