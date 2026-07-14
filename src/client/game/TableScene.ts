@@ -71,6 +71,7 @@ export class TableScene extends Phaser.Scene {
   private meta: MetaState | null = null;
   private coinText!: Phaser.GameObjects.Text;
   private pauseBtn!: Phaser.GameObjects.Text;
+  private homeBtn!: Phaser.GameObjects.Text;
   private pulses = new Map<number, BumperPulse>();
   private flipWasPressed = [false, false];
   private bumperStreak = 0;
@@ -462,6 +463,19 @@ export class TableScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5)
       .setAlpha(0);
 
+    this.homeBtn = this.add
+      .text(GAME_W / 2, 1000, '', {
+        fontFamily: 'LilitaOne',
+        fontSize: '22px',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5, 0.5)
+      .setStroke('#2e2450', 7)
+      .setInteractive({ useHandCursor: true });
+    this.homeBtn.on('pointerup', () => {
+      if (this.gc.phase === 'gameover') this.scene.start('Home');
+    });
+
     this.bragBtn = this.add
       .text(GAME_W / 2, 940, '', {
         fontFamily: 'LilitaOne',
@@ -500,11 +514,28 @@ export class TableScene extends Phaser.Scene {
         align: 'center',
       })
       .setOrigin(0.5, 0);
+    const backG = this.add.graphics();
+    backG.fillStyle(0x1a1433, 0.78);
+    backG.fillRoundedRect(14, DMD_H + 2, 54, 44, 22);
+    backG.lineStyle(3, 0xffffff, 0.35);
+    backG.strokeRoundedRect(14, DMD_H + 2, 54, 44, 22);
+    this.add
+      .text(41, DMD_H + 23, '←', { fontFamily: 'LilitaOne', fontSize: '28px', color: '#ffffff' })
+      .setOrigin(0.5);
+    this.add
+      .rectangle(41, DMD_H + 24, 54, 44, 0xffffff, 0.001)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerup', () => {
+        // Mid-run back = pause sheet (protects the run); otherwise straight home.
+        if (this.gc.phase === 'play') this.openPause();
+        else this.scene.start('Home');
+      });
+
     if (this.textures.exists('ui-icons')) {
-      this.add.image(36, DMD_H + 24, 'ui-icons', 0).setDisplaySize(34, 90).setScale(0.13);
+      this.add.image(96, DMD_H + 24, 'ui-icons', 0).setDisplaySize(34, 90).setScale(0.13);
     }
     this.coinText = this.add
-      .text(56, DMD_H + 10, '', {
+      .text(116, DMD_H + 10, '', {
         fontFamily: 'LilitaOne',
         fontSize: '22px',
         color: '#e8a800',
@@ -834,7 +865,7 @@ export class TableScene extends Phaser.Scene {
       } else if (this.init && !this.init.loggedIn) {
         lines.push('LOG IN TO ENTER THE BOARD');
       }
-      lines.push('TAP TO PLAY AGAIN · P FOR MENU');
+      lines.push('TAP TO PLAY AGAIN');
       this.promptText.setText(lines.join('\n'));
     } else {
       this.promptText.setText('');
@@ -856,6 +887,7 @@ export class TableScene extends Phaser.Scene {
         ? '[ 🎯 POST CHALLENGE ]'
         : ''
     );
+    this.homeBtn.setText(this.gc.phase === 'gameover' ? '[ ⌂  HOME ]' : '');
 
     if (this.gc.phase === 'gameover') {
       const top = this.lastResult?.top ?? this.init?.top ?? [];
