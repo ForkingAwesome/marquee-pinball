@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
-import { context, reddit } from '@devvit/web/server';
+import { context, realtime, reddit, redis } from '@devvit/web/server';
 import type {
   ErrorResponse,
   InitResponse,
   ScoreRequest,
   ScoreResponse,
   SpotlightRequest,
+  TickerMsg,
 } from '../../shared/api';
-import { utcDateKey } from '../../shared/daily';
+import { getDailyConfig, utcDateKey } from '../../shared/daily';
 import {
   MAX_GAME_SCORE,
   MAX_SCORE_PER_SECOND,
@@ -89,6 +90,14 @@ api.post('/score', async (c) => {
     getMarquee(dateKey),
   ]);
 
+  // Live ticker: everyone playing right now sees the score land.
+  try {
+    const msg: TickerMsg = { t2: userId, username, score, rank };
+    await realtime.send('scores', msg);
+  } catch (e) {
+    console.error('realtime send failed', e);
+  }
+
   return c.json<ScoreResponse>({
     type: 'score',
     accepted: true,
@@ -141,5 +150,63 @@ api.post('/spotlight', async (c) => {
   const spotlight = { kind: 'subreddit' as const, value: body.value };
   await setSpotlight(userId, spotlight);
   await setMarquee(dateKey, { ...marquee, spotlight });
+  return c.json({ ok: true });
+});
+
+// Post the player's score as a challenge comment under the daily post's
+// sticky challenge thread. One per user per day; requires a recorded score.
+api.post('/brag', async (c) => {
+  const dateKey = utcDateKey(new Date());
+  const { userId, postId } = context;
+  if (!userId) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Log in first' }, 401);
+  }
+  if (!postId) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'No post context' }, 400);
+  }
+
+  const best = await getBest(dateKey, userId);
+  if (!best || best <= 0) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Play a game first' }, 400);
+  }
+
+  const guardKey = `brag:${dateKey}:${userId}`;
+  const already = await redis.get(guardKey);
+  if (already) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Already posted today' }, 409);
+  }
+
+  const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
+  const daily = getDailyConfig(dateKey);
+
+  // Score comments must live under a sticky thread comment (Devvit rules).
+  const isCommentId = (s: string): s is `t1_${string}` => s.startsWith('t1_');
+  const threadKey = `chal:${dateKey}:${postId}`;
+  let threadId = await redis.get(threadKey);
+  if (!threadId || !isCommentId(threadId)) {
+    const thread = await reddit.submitComment({
+      id: postId,
+      text: `🎯 **Challenge thread — Table #${daily.tableNo}.** Post your score from inside the game and defend it.`,
+    });
+    threadId = thread.id;
+    await redis.set(threadKey, threadId);
+    await redis.expire(threadKey, 3 * 86_400);
+    try {
+      await thread.distinguish(true);
+    } catch (e) {
+      console.error('sticky failed', e);
+    }
+  }
+
+  if (!isCommentId(threadId)) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Thread unavailable' }, 500);
+  }
+  await reddit.submitComment({
+    id: threadId,
+    text: `🎯 u/${username} set **${best.toLocaleString('en-US')}** on Table #${daily.tableNo}. Beat it.`,
+  });
+  await redis.set(guardKey, '1');
+  await redis.expire(guardKey, 2 * 86_400);
+
   return c.json({ ok: true });
 });

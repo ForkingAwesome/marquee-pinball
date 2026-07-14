@@ -54,3 +54,10 @@ export type ErrorResponse = {
   status: 'error';
   message: string;
 };
+
+export type TickerMsg = {
+  t2: string;
+  username: string;
+  score: number;
+  rank: number | null;
+};

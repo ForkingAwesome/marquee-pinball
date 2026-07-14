@@ -19,7 +19,8 @@
   },
   "permissions": {
     "redis": true,
-    "reddit": true
+    "reddit": true,
+    "realtime": true
   },
   "menu": {
     "items": [

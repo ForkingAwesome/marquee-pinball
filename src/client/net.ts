@@ -26,6 +26,17 @@ export async function postSpotlight(subreddit: string): Promise<boolean> {
   }
 }
 
+export async function postBrag(): Promise<'ok' | 'already' | 'error'> {
+  try {
+    const r = await fetch('/api/brag', { method: 'POST' });
+    if (r.ok) return 'ok';
+    if (r.status === 409) return 'already';
+    return 'error';
+  } catch {
+    return 'error';
+  }
+}
+
 export async function postScore(req: ScoreRequest): Promise<ScoreResponse | null> {
   try {
     const r = await fetch('/api/score', {

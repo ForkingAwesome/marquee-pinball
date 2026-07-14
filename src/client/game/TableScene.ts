@@ -11,9 +11,9 @@ import {
 } from './constants';
 import { GameController, type GameEvent } from './GameController';
 import { getDailyConfig, utcDateKey } from '../../shared/daily';
-import { fetchInit, postScore, postSpotlight } from '../net';
-import { showForm, showToast } from '@devvit/web/client';
-import type { InitResponse, ScoreResponse } from '../../shared/api';
+import { fetchInit, postBrag, postScore, postSpotlight } from '../net';
+import { connectRealtime, context as devvitContext, showForm, showToast } from '@devvit/web/client';
+import type { InitResponse, ScoreResponse, TickerMsg } from '../../shared/api';
 import { palette, type Palette } from './palette';
 import { Sfx } from './audio';
 import { project, projectPts, circlePts, type Projected } from './projection';
@@ -46,6 +46,9 @@ export class TableScene extends Phaser.Scene {
   private boardText!: Phaser.GameObjects.Text;
   private muteBtn!: Phaser.GameObjects.Text;
   private spotBtn!: Phaser.GameObjects.Text;
+  private bragBtn!: Phaser.GameObjects.Text;
+  private tickerText!: Phaser.GameObjects.Text;
+  private bragged = false;
 
   private ballSprite!: Phaser.GameObjects.Image;
   private ballGlow!: Phaser.GameObjects.Image;
@@ -132,6 +135,7 @@ export class TableScene extends Phaser.Scene {
     this.buildHud(daily.tableNo);
     this.setupInput();
     this.refreshHud();
+    this.connectTicker();
 
     this.cameras.main.filters.internal.addVignette(0.5, 0.55, 1.05, 0.3);
   }
@@ -335,6 +339,25 @@ export class TableScene extends Phaser.Scene {
     this.marqueeText.enableFilters();
     this.marqueeText.filters?.internal.addGlow(0xffd700, 3, 0);
 
+    this.tickerText = this.add
+      .text(GAME_W / 2, DMD_H - 26, '', {
+        fontFamily: 'Courier New, monospace',
+        fontSize: '16px',
+        color: '#ffb84d',
+      })
+      .setOrigin(0.5, 0.5)
+      .setAlpha(0);
+
+    this.bragBtn = this.add
+      .text(GAME_W / 2, 940, '', {
+        fontFamily: 'Courier New, monospace',
+        fontSize: '22px',
+        color: '#7CFC9A',
+      })
+      .setOrigin(0.5, 0.5)
+      .setInteractive({ useHandCursor: true });
+    this.bragBtn.on('pointerdown', () => void this.postChallenge());
+
     this.spotBtn = this.add
       .text(GAME_W / 2, 134, '', {
         fontFamily: 'Courier New, monospace',
@@ -406,6 +429,43 @@ export class TableScene extends Phaser.Scene {
     this.refreshHud();
   }
 
+  // Live ticker: other players' scores land on the DMD in real time.
+  private connectTicker(): void {
+    try {
+      connectRealtime<TickerMsg>({
+        channel: 'scores',
+        onMessage: (msg) => {
+          if (devvitContext.userId && msg.t2 === devvitContext.userId) return;
+          const rank = msg.rank ? ` · #${msg.rank} today` : '';
+          this.showTicker(`u/${msg.username} just scored ${msg.score.toLocaleString('en-US')}${rank}`);
+        },
+      });
+    } catch {
+      // standalone/dev — no realtime
+    }
+  }
+
+  private showTicker(line: string): void {
+    this.tickerText.setText(line).setAlpha(1);
+    this.tweens.killTweensOf(this.tickerText);
+    this.tweens.add({ targets: this.tickerText, alpha: 0, delay: 3200, duration: 700 });
+  }
+
+  private async postChallenge(): Promise<void> {
+    if (this.bragged || !this.lastResult?.accepted) return;
+    const res = await postBrag();
+    if (res === 'ok') {
+      this.bragged = true;
+      showToast('Challenge posted to the thread 🎯');
+    } else if (res === 'already') {
+      this.bragged = true;
+      showToast('You already posted a challenge today');
+    } else {
+      showToast('Could not post challenge');
+    }
+    this.refreshHud();
+  }
+
   private async submitFinalScore(): Promise<void> {
     this.lastResult = await postScore({
       score: this.gc.score,
@@ -425,6 +485,7 @@ export class TableScene extends Phaser.Scene {
       if (this.gc.phase === 'gameover') {
         this.gc.restart();
         this.lastResult = null;
+        this.bragged = false;
         this.refreshHud();
         return;
       }
@@ -623,6 +684,12 @@ export class TableScene extends Phaser.Scene {
       this.marqueeText.setText('👑 MARQUEE UNCLAIMED — TOP THE BOARD TO OWN IT');
     }
     this.spotBtn.setText(this.isChamp() ? '[ 🔦 SET YOUR SPOTLIGHT ]' : '');
+
+    this.bragBtn.setText(
+      this.gc.phase === 'gameover' && this.lastResult?.accepted && !this.bragged
+        ? '[ 🎯 POST CHALLENGE ]'
+        : ''
+    );
 
     if (this.gc.phase === 'gameover') {
       const top = this.lastResult?.top ?? this.init?.top ?? [];
