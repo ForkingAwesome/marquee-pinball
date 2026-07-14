@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_W, GAME_H } from './constants';
+import { ART_FILES, artUrl } from './theme';
 
 // Loading screen: full-bleed art (when the generated asset exists) with logo,
 // rotating tip, and a chunky progress bar. Falls back to a drawn gradient so
@@ -26,13 +27,7 @@ export class LoadingScene extends Phaser.Scene {
       if (file.key === 'loading-bg') this.artOk.bg = false;
       if (file.key === 'logo') this.artOk.logo = false;
     });
-    this.load.image('loading-bg', '/art/loading-bg.png');
-    this.load.image('logo', '/art/logo.png');
-    this.load.image('ui-icons', '/art/ui-icons.png');
-    this.load.image('mission-icons', '/art/mission-icons.png');
-    this.load.image('panel-bg', '/art/panel-bg.png');
-    this.load.image('floor-tile', '/art/floor-tile.png');
-    this.load.image('crate', '/art/crate.png');
+    for (const f of ART_FILES) this.load.image(f.key, artUrl(f));
   }
 
   create(): void {
@@ -43,9 +38,12 @@ export class LoadingScene extends Phaser.Scene {
       img.setScale(scale);
     } else {
       const g = this.add.graphics();
-      g.fillGradientStyle(0x1a1038, 0x1a1038, 0x0d0621, 0x0d0621, 1);
+      g.fillGradientStyle(0x4ec0f0, 0x4ec0f0, 0xbfe9ff, 0xbfe9ff, 1);
       g.fillRect(0, 0, GAME_W, GAME_H);
-      g.fillStyle(0xff2e97, 0.06);
+      g.fillStyle(0xffffff, 0.8);
+      g.fillEllipse(180, 220, 220, 90);
+      g.fillEllipse(560, 340, 260, 100);
+      g.fillStyle(0xffd21f, 0.25);
       g.fillEllipse(GAME_W / 2, GAME_H * 0.62, 620, 420);
     }
 
@@ -58,18 +56,18 @@ export class LoadingScene extends Phaser.Scene {
         .text(GAME_W / 2, 210, 'MARQUEE', {
           fontFamily: 'LilitaOne',
           fontSize: '84px',
-          color: '#ffd319',
+          color: '#ffd21f',
         })
         .setOrigin(0.5)
-        .setStroke('#3a1030', 12);
+        .setStroke('#2e2450', 12);
       this.add
         .text(GAME_W / 2, 290, 'PINBALL', {
           fontFamily: 'LilitaOne',
           fontSize: '58px',
-          color: '#ff2e97',
+          color: '#ff5a5f',
         })
         .setOrigin(0.5)
-        .setStroke('#3a1030', 10);
+        .setStroke('#2e2450', 10);
     }
 
     // Tip
@@ -83,13 +81,13 @@ export class LoadingScene extends Phaser.Scene {
         wordWrap: { width: GAME_W - 100 },
       })
       .setOrigin(0.5)
-      .setStroke('#1a1038', 8);
+      .setStroke('#2e2450', 8);
 
     // Progress bar
     const bar = this.add.graphics();
-    bar.fillStyle(0x1a1038, 0.9);
+    bar.fillStyle(0x2e2450, 0.9);
     bar.fillRoundedRect(GAME_W / 2 - 220, GAME_H - 130, 440, 40, 20);
-    bar.lineStyle(3, 0x00e5ff, 0.9);
+    bar.lineStyle(4, 0xffffff, 0.9);
     bar.strokeRoundedRect(GAME_W / 2 - 220, GAME_H - 130, 440, 40, 20);
     this.barFill = this.add.graphics();
 
@@ -108,7 +106,7 @@ export class LoadingScene extends Phaser.Scene {
   private drawFill(v: number): void {
     this.barFill.clear();
     if (v <= 0.02) return;
-    this.barFill.fillStyle(0xffd319, 1);
+    this.barFill.fillStyle(0xffd21f, 1);
     this.barFill.fillRoundedRect(
       GAME_W / 2 - 212,
       GAME_H - 122,

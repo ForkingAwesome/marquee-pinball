@@ -1,104 +1,27 @@
-// Six neon table palettes — picked per-day by DailyConfig.paletteIndex.
+// Six candy-bright table palettes — sunny cartoon energy: saturated fills,
+// thick dark ink outlines, warm bright decks. Picked per-day by paletteIndex.
 export type Palette = {
   name: string;
-  bg: number;
-  walls: number;
-  wallsDim: number;
+  bg: number; // playfield deck (bright)
+  walls: number; // primary saturated fill
+  wallsDim: number; // dark ink outline / cabinet
   flipper: number;
-  bumper: number;
+  bumper: number; // bumper body
   bumperRing: number;
   sling: number;
   accent: number; // rollovers, highlights
   ball: number;
-  text: string;
+  text: string; // ink for text
   subtext: string;
 };
 
 export const PALETTES: Palette[] = [
-  {
-    name: 'synthwave',
-    bg: 0x0d0621,
-    walls: 0xff2e97,
-    wallsDim: 0x5a1140,
-    flipper: 0x00e5ff,
-    bumper: 0x2a1458,
-    bumperRing: 0xff2e97,
-    sling: 0x371a6e,
-    accent: 0xffd319,
-    ball: 0xe8e8f0,
-    text: '#ffffff',
-    subtext: '#b48fd9',
-  },
-  {
-    name: 'ember',
-    bg: 0x160a06,
-    walls: 0xff6b35,
-    wallsDim: 0x5c2410,
-    flipper: 0xffd319,
-    bumper: 0x421c0a,
-    bumperRing: 0xff8c42,
-    sling: 0x542410,
-    accent: 0xffe66d,
-    ball: 0xf0e6dc,
-    text: '#fff4e0',
-    subtext: '#cc8866',
-  },
-  {
-    name: 'lagoon',
-    bg: 0x041418,
-    walls: 0x00c9a7,
-    wallsDim: 0x0a4a42,
-    flipper: 0x4dd0e1,
-    bumper: 0x0a3d40,
-    bumperRing: 0x00e5c0,
-    sling: 0x0e4a50,
-    accent: 0xffe66d,
-    ball: 0xe0f0ee,
-    text: '#e8fffb',
-    subtext: '#66b2a8',
-  },
-  {
-    name: 'ultraviolet',
-    bg: 0x120724,
-    walls: 0xa855f7,
-    wallsDim: 0x3d1866,
-    flipper: 0xf0abfc,
-    bumper: 0x2e1152,
-    bumperRing: 0xc084fc,
-    sling: 0x3b1a66,
-    accent: 0x67e8f9,
-    ball: 0xece6f5,
-    text: '#f5eaff',
-    subtext: '#9d7bc8',
-  },
-  {
-    name: 'acid',
-    bg: 0x0a1408,
-    walls: 0xa3e635,
-    wallsDim: 0x365314,
-    flipper: 0xfacc15,
-    bumper: 0x1f3d14,
-    bumperRing: 0xbef264,
-    sling: 0x2a4a1a,
-    accent: 0xfb923c,
-    ball: 0xeef0e4,
-    text: '#f4ffe0',
-    subtext: '#84a866',
-  },
-  {
-    name: 'arctic',
-    bg: 0x081018,
-    walls: 0x7dd3fc,
-    wallsDim: 0x1e4258,
-    flipper: 0xe0f2fe,
-    bumper: 0x143246,
-    bumperRing: 0x93c5fd,
-    sling: 0x1a3d56,
-    accent: 0xfda4af,
-    ball: 0xf0f4f8,
-    text: '#f0faff',
-    subtext: '#7ba8c8',
-  },
+  { name: 'sunny', bg: 0xffe3a3, walls: 0xff5a5f, wallsDim: 0x2e2450, flipper: 0xffd21f, bumper: 0xfff6e6, bumperRing: 0xff5a5f, sling: 0x27c4ff, accent: 0xff8a00, ball: 0xf2f2f6, text: '#2e2450', subtext: '#8a6d5c' },
+  { name: 'mint', bg: 0xc4f5e0, walls: 0x00b894, wallsDim: 0x1e3d3a, flipper: 0xffd21f, bumper: 0xf3fffa, bumperRing: 0xff6f61, sling: 0x8f5bff, accent: 0xff9f1c, ball: 0xf2f2f6, text: '#1e3d3a', subtext: '#4f7a72' },
+  { name: 'bubblegum', bg: 0xffd6ec, walls: 0xff4f9a, wallsDim: 0x46203c, flipper: 0x39d0ff, bumper: 0xfff0f8, bumperRing: 0xff4f9a, sling: 0x8f5bff, accent: 0xffd21f, ball: 0xf2f2f6, text: '#46203c', subtext: '#9c5f84' },
+  { name: 'skyline', bg: 0xcfeaff, walls: 0x2f8dff, wallsDim: 0x203a5c, flipper: 0xffd21f, bumper: 0xf2f9ff, bumperRing: 0xff5a5f, sling: 0x00c9a7, accent: 0xff8a00, ball: 0xf2f2f6, text: '#203a5c', subtext: '#5c7ba3' },
+  { name: 'mango', bg: 0xffe0b8, walls: 0xff9f1c, wallsDim: 0x4d2a1e, flipper: 0xff5a5f, bumper: 0xfff4e3, bumperRing: 0x00b894, sling: 0x2f8dff, accent: 0xff4f9a, ball: 0xf2f2f6, text: '#4d2a1e', subtext: '#96604a' },
+  { name: 'grape', bg: 0xe9ddff, walls: 0x8f5bff, wallsDim: 0x33244d, flipper: 0x64e2a8, bumper: 0xf6f0ff, bumperRing: 0xff6f61, sling: 0xff9f1c, accent: 0xffd21f, ball: 0xf2f2f6, text: '#33244d', subtext: '#7a659c' },
 ];
 
 export function palette(index: number): Palette {

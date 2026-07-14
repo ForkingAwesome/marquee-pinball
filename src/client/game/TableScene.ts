@@ -83,21 +83,21 @@ export class TableScene extends Phaser.Scene {
     this.gc = new GameController(daily);
     void this.loadInit();
 
-    this.cameras.main.setBackgroundColor(0x07070d);
+    this.cameras.main.setBackgroundColor(this.pal.wallsDim);
     this.makeTextures();
 
     // Light2D: dim ambient room, pools of light on the playfield.
     this.lights.enable();
-    this.lights.setAmbientColor(0xd8d8ea);
-    this.ballLight = this.lights.addLight(360, 900, 340, 0xffffff, 1.6);
+    this.lights.setAmbientColor(0xffffff);
+    this.ballLight = this.lights.addLight(360, 900, 340, 0xffffff, 0.45);
     for (const b of BUMPERS) {
       const p = project(b.x, b.y);
       this.bumperLights.push(this.lights.addLight(p.x, p.y, 240, this.pal.bumperRing, 0));
     }
     const sl = project(180, 1000);
     const sr = project(540, 1000);
-    this.lights.addLight(sl.x, sl.y, 320, 0xfff2cc, 0.8);
-    this.lights.addLight(sr.x, sr.y, 320, 0xfff2cc, 0.8);
+    this.lights.addLight(sl.x, sl.y, 320, 0xfff2cc, 0.3);
+    this.lights.addLight(sr.x, sr.y, 320, 0xfff2cc, 0.3);
 
     this.cabinetG = this.add.graphics();
     this.fieldG = this.add.graphics().setLighting(true);
@@ -129,14 +129,14 @@ export class TableScene extends Phaser.Scene {
       this.add
         .image(lamp.x, lamp.y, 'spark')
         .setScale(10)
-        .setAlpha(0.11)
+        .setAlpha(0.05)
         .setTint(0xffe9b0)
         .setBlendMode(Phaser.BlendModes.ADD);
     }
     this.ballGlow = this.add
       .image(-100, -100, 'spark')
-      .setScale(7)
-      .setAlpha(0.15)
+      .setScale(6)
+      .setAlpha(0.08)
       .setBlendMode(Phaser.BlendModes.ADD);
     this.ballSprite = this.add.image(-100, -100, 'orb');
 
@@ -145,7 +145,7 @@ export class TableScene extends Phaser.Scene {
     this.refreshHud();
     this.connectTicker();
 
-    this.cameras.main.filters.internal.addVignette(0.5, 0.55, 1.05, 0.3);
+    this.cameras.main.filters.internal.addVignette(0.5, 0.55, 1.1, 0.14);
   }
 
   private makeTextures(): void {
@@ -202,7 +202,7 @@ export class TableScene extends Phaser.Scene {
     const bl = project(-30, 1340);
     const br = project(750, 1340);
 
-    g.fillStyle(0x15151f, 1);
+    g.fillStyle(lighten(this.pal.wallsDim, 1.5), 1);
     g.beginPath();
     g.moveTo(tl.x - 26, tl.y - 14);
     g.lineTo(tr.x + 26, tr.y - 14);
@@ -212,18 +212,19 @@ export class TableScene extends Phaser.Scene {
     g.fillPath();
 
     // Rail highlights down the sides.
-    g.lineStyle(5, 0x2b2b3d, 1);
+    g.lineStyle(5, lighten(this.pal.wallsDim, 2.2), 1);
     g.lineBetween(tl.x - 12, tl.y - 8, bl.x - 20, bl.y + 10);
     g.lineBetween(tr.x + 12, tr.y - 8, br.x + 20, br.y + 10);
 
-    // Backglass / DMD panel.
-    g.fillStyle(0x0a0408, 1);
-    g.fillRoundedRect(14, 8, GAME_W - 28, DMD_H - 16, 12);
-    g.lineStyle(3, 0x2b2b3d, 1);
-    g.strokeRoundedRect(14, 8, GAME_W - 28, DMD_H - 16, 12);
-    // DMD scanline texture.
-    g.lineStyle(1, 0x1a0a10, 0.8);
-    for (let y = 16; y < DMD_H - 14; y += 5) g.lineBetween(20, y, GAME_W - 20, y);
+    // Scoreboard card: bright rounded panel with chunky ink outline.
+    g.fillStyle(0x000000, 0.25);
+    g.fillRoundedRect(18, 14, GAME_W - 36, DMD_H - 18, 18);
+    g.fillStyle(0xfff6e6, 1);
+    g.fillRoundedRect(14, 8, GAME_W - 28, DMD_H - 20, 18);
+    g.lineStyle(5, this.pal.wallsDim, 1);
+    g.strokeRoundedRect(14, 8, GAME_W - 28, DMD_H - 20, 18);
+    g.fillStyle(this.pal.walls, 0.18);
+    g.fillRoundedRect(14, 8, GAME_W - 28, 26, { tl: 18, tr: 18, bl: 0, br: 0 });
   }
 
   private drawField(): void {
@@ -237,12 +238,12 @@ export class TableScene extends Phaser.Scene {
       [708, 1310],
       [12, 1310],
     ]);
-    g.fillStyle(lighten(this.pal.bg, 2.6), 1);
+    g.fillStyle(this.pal.bg, 1);
     this.fillProjected(g, deck);
     // Depth shading: darker far field, brighter apron.
-    g.fillStyle(0x000000, 0.16);
+    g.fillStyle(0x000000, 0.07);
     this.fillProjected(g, projectPts([[12, -20], [708, -20], [708, 380], [12, 380]]));
-    g.fillStyle(0xffffff, 0.03);
+    g.fillStyle(0xffffff, 0.12);
     this.fillProjected(g, projectPts([[12, 900], [708, 900], [708, 1310], [12, 1310]]));
 
     const glow = this.fieldGlowG;
@@ -299,7 +300,7 @@ export class TableScene extends Phaser.Scene {
       this.fillProjected(g, pts.map((p) => ({ ...p, y: p.y + 6 })));
       g.fillStyle(this.pal.sling, 1);
       this.fillProjected(g, pts);
-      glow.lineStyle(4, this.pal.walls, 1);
+      glow.lineStyle(5, this.pal.wallsDim, 1);
       this.strokeProjected(glow, pts, true);
     }
 
@@ -319,58 +320,57 @@ export class TableScene extends Phaser.Scene {
   private buildHud(tableNo: number): void {
     // DMD-style red score readout in the backglass.
     this.scoreText = this.add
-      .text(GAME_W / 2, 26, '0', {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '48px',
-        fontStyle: 'bold',
-        color: '#ff7755',
+      .text(GAME_W / 2, 24, '0', {
+        fontFamily: 'LilitaOne',
+        fontSize: '52px',
+        color: '#ffffff',
       })
-      .setOrigin(0.5, 0);
-    this.scoreText.enableFilters();
-    this.scoreText.filters?.internal.addGlow(0xff2200, 2, 0);
+      .setOrigin(0.5, 0)
+      .setStroke(Phaser.Display.Color.IntegerToColor(this.pal.wallsDim).rgba, 10);
 
     this.infoText = this.add
-      .text(GAME_W / 2, 82, `TABLE #${tableNo}`, {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '18px',
-        color: '#e08a66',
+      .text(GAME_W / 2, 84, `TABLE #${tableNo}`, {
+        fontFamily: 'LilitaOne',
+        fontSize: '19px',
+        color: this.pal.text,
       })
       .setOrigin(0.5, 0);
 
     this.marqueeText = this.add
       .text(GAME_W / 2, 110, '', {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '18px',
-        color: '#ffd700',
+        fontFamily: 'LilitaOne',
+        fontSize: '19px',
+        color: '#b8860b',
       })
       .setOrigin(0.5, 0);
     this.marqueeText.enableFilters();
-    this.marqueeText.filters?.internal.addGlow(0xffd700, 3, 0);
+    this.marqueeText.filters?.internal.addGlow(0xffd700, 2, 0);
 
     this.tickerText = this.add
       .text(GAME_W / 2, DMD_H - 26, '', {
-        fontFamily: 'Courier New, monospace',
+        fontFamily: 'LilitaOne',
         fontSize: '16px',
-        color: '#ffb84d',
+        color: '#c2570f',
       })
       .setOrigin(0.5, 0.5)
       .setAlpha(0);
 
     this.bragBtn = this.add
       .text(GAME_W / 2, 940, '', {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '22px',
-        color: '#7CFC9A',
+        fontFamily: 'LilitaOne',
+        fontSize: '24px',
+        color: '#ffffff',
       })
+      .setStroke('#1c7a44', 8)
       .setOrigin(0.5, 0.5)
       .setInteractive({ useHandCursor: true });
     this.bragBtn.on('pointerdown', () => void this.postChallenge());
 
     this.spotBtn = this.add
       .text(GAME_W / 2, 134, '', {
-        fontFamily: 'Courier New, monospace',
+        fontFamily: 'LilitaOne',
         fontSize: '15px',
-        color: '#67e8f9',
+        color: '#0d7a9c',
       })
       .setOrigin(0.5, 0)
       .setInteractive({ useHandCursor: true });
@@ -378,12 +378,13 @@ export class TableScene extends Phaser.Scene {
 
     this.promptText = this.add
       .text(GAME_W / 2, 840, '', {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '25px',
-        color: this.pal.text,
+        fontFamily: 'LilitaOne',
+        fontSize: '28px',
+        color: '#ffffff',
         align: 'center',
       })
-      .setOrigin(0.5, 0.5);
+      .setOrigin(0.5, 0.5)
+      .setStroke(Phaser.Display.Color.IntegerToColor(this.pal.wallsDim).rgba, 8);
     this.boardText = this.add
       .text(GAME_W / 2, 520, '', {
         fontFamily: 'Courier New, monospace',
@@ -619,12 +620,12 @@ export class TableScene extends Phaser.Scene {
     const p = project(tx, ty);
     const t = this.add
       .text(p.x, p.y, `+${value}`, {
-        fontFamily: 'Courier New, monospace',
-        fontSize: '22px',
-        fontStyle: 'bold',
-        color,
+        fontFamily: 'LilitaOne',
+        fontSize: '24px',
+        color: '#ffffff',
       })
-      .setOrigin(0.5, 0.5);
+      .setOrigin(0.5, 0.5)
+      .setStroke(color, 7);
     this.tweens.add({
       targets: t,
       y: p.y - 56,
@@ -653,7 +654,7 @@ export class TableScene extends Phaser.Scene {
           const p = project(e.x, e.y);
           this.burst.setParticleTint(this.pal.bumperRing);
           this.burst.explode(14, p.x, p.y);
-          this.popScore(e.x, e.y - 44, e.value, this.pal.text);
+          this.popScore(e.x, e.y - 44, e.value, '#d63b3f');
           this.cameras.main.shake(60, 0.0035);
           this.sfx.bumper(this.bumperStreak);
           break;
@@ -662,7 +663,7 @@ export class TableScene extends Phaser.Scene {
           const p = project(e.x, e.y);
           this.burst.setParticleTint(this.pal.walls);
           this.burst.explode(10, p.x, p.y);
-          this.popScore(e.x, e.y - 36, e.value, this.pal.text);
+          this.popScore(e.x, e.y - 36, e.value, '#1670c9');
           this.sfx.sling();
           break;
         }
@@ -670,7 +671,7 @@ export class TableScene extends Phaser.Scene {
           const p = project(e.x, e.y);
           this.burst.setParticleTint(this.pal.accent);
           this.burst.explode(12, p.x, p.y);
-          this.popScore(e.x, e.y + 40, e.value, this.pal.text);
+          this.popScore(e.x, e.y + 40, e.value, '#c2570f');
           this.sfx.rollover();
           break;
         }
@@ -773,8 +774,10 @@ export class TableScene extends Phaser.Scene {
       g.fillEllipse(c.x + 2, c.y + 7, rx * 2.1, ry * 1.9);
       g.fillStyle(this.pal.bumper, 1);
       g.fillEllipse(c.x, c.y, rx * 2, ry * 2);
-      gl.lineStyle(3 + 3 * k, this.pal.bumperRing, 1);
-      gl.strokeEllipse(c.x, c.y, rx * 2 + 6 * k, ry * 2 + 5 * k);
+      gl.lineStyle(5, this.pal.wallsDim, 1);
+      gl.strokeEllipse(c.x, c.y, rx * 2, ry * 2);
+      gl.lineStyle(4 + 4 * k, this.pal.bumperRing, 1);
+      gl.strokeEllipse(c.x, c.y, rx * 2 + 8 + 6 * k, ry * 2 + 7 + 5 * k);
       gl.fillStyle(this.pal.bumperRing, 0.55 + 0.45 * k);
       gl.fillEllipse(c.x, c.y - ry * 0.25, rx * 0.9, ry * 0.8);
       gl.fillStyle(0xffffff, 0.35 + 0.4 * k);
@@ -791,11 +794,9 @@ export class TableScene extends Phaser.Scene {
       const lit = this.gc.lit[i] === true;
       const c = project(r.x, r.y);
       const rr = r.r * 0.55 * c.k;
-      if (lit) {
-        gl.fillStyle(this.pal.accent, 0.95);
-        gl.fillEllipse(c.x, c.y, rr * 2, rr * 1.7);
-      }
-      gl.lineStyle(2, this.pal.accent, lit ? 1 : 0.6);
+      gl.fillStyle(lit ? this.pal.accent : 0xffffff, lit ? 1 : 0.85);
+      gl.fillEllipse(c.x, c.y, rr * 2, rr * 1.7);
+      gl.lineStyle(4, this.pal.wallsDim, 1);
       gl.strokeEllipse(c.x, c.y, rr * 2, rr * 1.7);
     }
 
