@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { TableScene } from './game/TableScene';
 import { LoadingScene } from './game/LoadingScene';
+import { HomeScene } from './game/HomeScene';
 import { PauseScene } from './game/PauseScene';
 import { GAME_W, GAME_H } from './game/constants';
 
@@ -15,7 +16,7 @@ const config: Phaser.Types.Core.GameConfig = {
     width: GAME_W,
     height: GAME_H,
   },
-  scene: [LoadingScene, TableScene, PauseScene],
+  scene: [LoadingScene, HomeScene, TableScene, PauseScene],
 };
 
 document.addEventListener('DOMContentLoaded', () => {

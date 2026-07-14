@@ -25,9 +25,12 @@ export type GameEvent =
   | { type: 'drain'; ballsLeft: number }
   | { type: 'gameover'; score: number };
 
+export type GameMode = 'daily' | 'free';
+
 export class GameController {
   readonly world: PinballWorld;
   readonly daily: DailyConfig | null;
+  readonly mode: GameMode;
 
   phase: GamePhase = 'launch';
   score = 0;
@@ -42,15 +45,21 @@ export class GameController {
 
   private cooldowns = new Map<string, number>();
 
-  constructor(daily: DailyConfig | null = null) {
+  constructor(
+    daily: DailyConfig | null = null,
+    opts: { tuning?: WorldTuning; mode?: GameMode } = {}
+  ) {
     this.daily = daily;
-    const tuning: WorldTuning = daily
-      ? {
-          gravityScale: daily.gimmick.gravityScale,
-          flipSpeedScale: daily.gimmick.flipSpeedScale,
-          wallBounceBonus: daily.gimmick.wallBounceBonus,
-        }
-      : DEFAULT_TUNING;
+    this.mode = opts.mode ?? 'daily';
+    const tuning: WorldTuning =
+      opts.tuning ??
+      (daily
+        ? {
+            gravityScale: daily.gimmick.gravityScale,
+            flipSpeedScale: daily.gimmick.flipSpeedScale,
+            wallBounceBonus: daily.gimmick.wallBounceBonus,
+          }
+        : DEFAULT_TUNING);
     this.world = new PinballWorld(tuning);
   }
 

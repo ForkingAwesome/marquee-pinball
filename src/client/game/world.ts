@@ -33,12 +33,16 @@ export type WorldTuning = {
   gravityScale: number;
   flipSpeedScale: number;
   wallBounceBonus: number;
+  frictionScale?: number;
+  ballDamping?: number; // per-second velocity fraction removed (0 = none)
 };
 
 export const DEFAULT_TUNING: WorldTuning = {
   gravityScale: 1,
   flipSpeedScale: 1,
   wallBounceBonus: 0,
+  frictionScale: 1,
+  ballDamping: 0,
 };
 
 export type FlipperHandle = {
@@ -82,7 +86,7 @@ export class PinballWorld {
       position: vec(PLUNGER.ballRestPx.x, PLUNGER.ballRestPx.y),
       radius: toM(BALL.radiusPx),
       density: BALL.density,
-      friction: BALL.friction,
+      friction: BALL.friction * (this.tuning.frictionScale ?? 1),
       restitution: BALL.restitution,
     });
     this.ballId = ball.bodyId;
@@ -97,7 +101,7 @@ export class PinballWorld {
       chainDef.points = line.pts.map(([x, y]) => vec(x, y));
       chainDef.count = chainDef.points.length;
       chainDef.isLoop = line.loop;
-      chainDef.friction = WALLS.friction;
+      chainDef.friction = WALLS.friction * (this.tuning.frictionScale ?? 1);
       chainDef.restitution = Math.min(1, WALLS.restitution + this.tuning.wallBounceBonus);
       b2CreateChain(groundId, chainDef);
     }
@@ -144,10 +148,11 @@ export class PinballWorld {
 
     const v = b2Body_GetLinearVelocity(this.ballId);
     const speed = Math.hypot(v.x, v.y);
-    if (speed > BALL.maxSpeed) {
-      const k = BALL.maxSpeed / speed;
-      b2Body_SetLinearVelocity(this.ballId, new b2Vec2(v.x * k, v.y * k));
-    }
+    const damping = this.tuning.ballDamping ?? 0;
+    let kv = 1;
+    if (damping > 0) kv *= Math.max(0, 1 - (damping * deltaMs) / 1000);
+    if (speed * kv > BALL.maxSpeed) kv = BALL.maxSpeed / speed;
+    if (kv !== 1) b2Body_SetLinearVelocity(this.ballId, new b2Vec2(v.x * kv, v.y * kv));
   }
 
   setFlipper(side: 0 | 1, pressed: boolean): void {

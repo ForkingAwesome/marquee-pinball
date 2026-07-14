@@ -28,6 +28,7 @@ import {
   topEntries,
 } from '../core/state';
 import { FREE_TABLES, SKINS } from '../../shared/meta';
+import { MAPS } from '../../shared/maps';
 
 export const api = new Hono();
 
@@ -88,7 +89,10 @@ api.post('/score', async (c) => {
   }
 
   const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
-  const { best } = await recordScore(dateKey, userId, username, score);
+  const isFree = body.mode === 'free';
+  const { best } = isFree
+    ? { best: score }
+    : await recordScore(dateKey, userId, username, score);
 
   // Meta progression: server-computed from the validated result.
   const durationS = durationMs / 1000;
@@ -102,17 +106,19 @@ api.post('/score', async (c) => {
   const outcome = applyGameToMeta(metaBefore, score, cappedStats, reachedMult);
   await saveMeta(userId, outcome.meta);
   const [rank, top, marquee] = await Promise.all([
-    getRank(dateKey, userId),
+    isFree ? Promise.resolve(null) : getRank(dateKey, userId),
     topEntries(dateKey, 10),
     getMarquee(dateKey),
   ]);
 
-  // Live ticker: everyone playing right now sees the score land.
-  try {
-    const msg: TickerMsg = { t2: userId, username, score, rank };
-    await realtime.send('scores', msg);
-  } catch (e) {
-    console.error('realtime send failed', e);
+  // Live ticker: everyone playing right now sees the score land (daily only).
+  if (!isFree) {
+    try {
+      const msg: TickerMsg = { t2: userId, username, score, rank };
+      await realtime.send('scores', msg);
+    } catch (e) {
+      console.error('realtime send failed', e);
+    }
   }
 
   return c.json<ScoreResponse>({
@@ -121,7 +127,7 @@ api.post('/score', async (c) => {
     best,
     rank,
     top,
-    beatMarquee: marquee !== null && score > marquee.score,
+    beatMarquee: !isFree && marquee !== null && score > marquee.score,
     meta: outcome.meta,
     coinsEarned: outcome.coinsEarned,
     missionsCompleted: outcome.missionsCompleted,
@@ -147,7 +153,9 @@ api.post('/unlock', async (c) => {
     return c.json<ErrorResponse>({ status: 'error', message: 'Bad request' }, 400);
   }
   const item =
-    SKINS.find((x) => x.id === body.itemId) ?? FREE_TABLES.find((x) => x.id === body.itemId);
+    SKINS.find((x) => x.id === body.itemId) ??
+    MAPS.find((x) => x.id === body.itemId) ??
+    FREE_TABLES.find((x) => x.id === body.itemId);
   if (!item) {
     return c.json<ErrorResponse>({ status: 'error', message: 'Unknown item' }, 400);
   }

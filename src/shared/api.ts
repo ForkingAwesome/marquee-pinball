@@ -38,6 +38,7 @@ export type ScoreRequest = {
   durationMs: number;
   stats: GameStats;
   reachedMult?: number;
+  mode?: 'daily' | 'free';
 };
 
 export type ScoreResponse = {

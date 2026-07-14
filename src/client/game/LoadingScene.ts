@@ -106,7 +106,7 @@ export class LoadingScene extends Phaser.Scene {
       duration: 900,
       ease: 'Sine.easeInOut',
       onUpdate: (tw) => this.drawFill(tw.getValue() ?? 0),
-      onComplete: () => this.scene.start('Table'),
+      onComplete: () => this.scene.start('Home'),
     });
   }
 

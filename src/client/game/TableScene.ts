@@ -9,7 +9,8 @@ import {
   SLINGS,
   buildWalls,
 } from './constants';
-import { GameController, type GameEvent } from './GameController';
+import { GameController, type GameEvent, type GameMode } from './GameController';
+import { mapById } from '../../shared/maps';
 import { getDailyConfig, utcDateKey } from '../../shared/daily';
 import { fetchInit, fetchMeta, postBrag, postScore, postSpotlight } from '../net';
 import { connectRealtime, context as devvitContext, showForm, showToast } from '@devvit/web/client';
@@ -75,17 +76,30 @@ export class TableScene extends Phaser.Scene {
   private bumperStreak = 0;
   private lastBumperAt = 0;
 
+  private mode: GameMode = 'daily';
+  private mapId: string | null = null;
+  private deckTint = 0xffffff;
+
   constructor() {
     super('Table');
   }
 
-  create(): void {
+  create(data?: { mode?: GameMode; mapId?: string }): void {
+    this.mode = data?.mode ?? 'daily';
+    this.mapId = data?.mapId ?? null;
     const daily = getDailyConfig(utcDateKey(new Date()));
     const skinPal = SKINS.find(
       (k) => k.id === localStorage.getItem('skin.selected') && k.kind === 'palette'
     );
-    this.pal = palette(skinPal?.paletteIndex ?? daily.paletteIndex);
-    this.gc = new GameController(daily);
+    if (this.mode === 'free') {
+      const map = mapById(this.mapId);
+      this.pal = palette(map.paletteIndex);
+      this.deckTint = map.deckTint;
+      this.gc = new GameController(daily, { mode: 'free', tuning: map.physics });
+    } else {
+      this.pal = palette(skinPal?.paletteIndex ?? daily.paletteIndex);
+      this.gc = new GameController(daily);
+    }
     void this.loadInit();
 
     this.cameras.main.setBackgroundColor(this.pal.wallsDim);
@@ -117,6 +131,7 @@ export class TableScene extends Phaser.Scene {
       const ts = this.add
         .tileSprite(GAME_W / 2, 715, GAME_W, 1150, 'deck-tile')
         .setTileScale(0.4)
+        .setTint(this.deckTint)
         .setLighting(true);
       const maskG = this.make.graphics({ x: 0, y: 0 }, false);
       maskG.fillStyle(0xffffff, 1);
@@ -592,6 +607,7 @@ export class TableScene extends Phaser.Scene {
       durationMs: this.gc.elapsedMs,
       stats: this.gc.stats,
       reachedMult: this.gc.maxMult,
+      mode: this.mode,
     });
     if (this.lastResult?.meta) this.meta = this.lastResult.meta;
     if (this.lastResult?.coinsEarned) {
@@ -609,10 +625,7 @@ export class TableScene extends Phaser.Scene {
       onResume: () => this.scene.resume(),
       onQuit: () => {
         this.scene.resume();
-        this.gc.restart();
-        this.lastResult = null;
-        this.bragged = false;
-        this.refreshHud();
+        this.scene.start('Home');
       },
       onSkinChange: () => {
         this.scene.restart();
@@ -803,7 +816,9 @@ export class TableScene extends Phaser.Scene {
     const gimmick = d ? d.gimmick.name.toUpperCase() : '';
     const balls = '●'.repeat(this.gc.ballsLeft) + '○'.repeat(Math.max(0, 3 - this.gc.ballsLeft));
     this.infoText.setText(
-      `${d ? `TABLE #${d.tableNo}` : ''} · ${gimmick} · ${balls} · x${this.gc.multiplier}`
+      this.mode === 'free'
+        ? `FREE PLAY · ${mapById(this.mapId).name.toUpperCase()} · ${balls} · x${this.gc.multiplier}`
+        : `${d ? `TABLE #${d.tableNo}` : ''} · ${gimmick} · ${balls} · x${this.gc.multiplier}`
     );
 
     if (this.gc.phase === 'launch') {
@@ -811,13 +826,15 @@ export class TableScene extends Phaser.Scene {
     } else if (this.gc.phase === 'gameover') {
       const lines = [`GAME OVER — ${this.gc.score.toLocaleString('en-US')}`];
       const r = this.lastResult;
-      if (r?.accepted) {
+      if (this.mode === 'free') {
+        if (r?.coinsEarned) lines.push(`+${r.coinsEarned} COINS BANKED`);
+      } else if (r?.accepted) {
         if (r.beatMarquee) lines.push('🔥 YOU BEAT THE MARQUEE SCORE!');
         if (r.rank) lines.push(`TODAY'S RANK: #${r.rank}`);
       } else if (this.init && !this.init.loggedIn) {
         lines.push('LOG IN TO ENTER THE BOARD');
       }
-      lines.push('TAP TO PLAY AGAIN');
+      lines.push('TAP TO PLAY AGAIN · P FOR MENU');
       this.promptText.setText(lines.join('\n'));
     } else {
       this.promptText.setText('');

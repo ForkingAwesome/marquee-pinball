@@ -195,7 +195,7 @@ export const EMPTY_META: MetaState = {
   coins: 0,
   setNo: 1,
   progress: {},
-  unlocks: ['ft-classic'],
+  unlocks: ['ft-classic', 'map-boardwalk'],
   coinMult: 1,
   totals: { bumpers: 0, slings: 0, rollovers: 0, games: 0, brags: 0, bestMult: 1 },
 };
