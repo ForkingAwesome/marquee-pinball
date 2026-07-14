@@ -37,6 +37,7 @@ export type ScoreRequest = {
   score: number;
   durationMs: number;
   stats: GameStats;
+  reachedMult?: number;
 };
 
 export type ScoreResponse = {
@@ -46,7 +47,13 @@ export type ScoreResponse = {
   rank: number | null;
   top: LeaderEntry[];
   beatMarquee: boolean;
+  meta?: MetaState;
+  coinsEarned?: number;
+  missionsCompleted?: string[];
+  setCompleted?: boolean;
 };
+
+import type { MetaState } from './meta';
 
 export type SpotlightRequest = Spotlight;
 

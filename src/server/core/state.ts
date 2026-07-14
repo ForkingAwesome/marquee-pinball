@@ -1,5 +1,14 @@
 import { redis } from '@devvit/web/server';
 import type { LeaderEntry, MarqueeInfo, Spotlight } from '../../shared/api';
+import type { GameStats } from '../../shared/api';
+import {
+  EMPTY_META,
+  MAX_SET,
+  coinMultiplier,
+  coinsForGame,
+  missionSet,
+  type MetaState,
+} from '../../shared/meta';
 
 const DAY_S = 86_400;
 const USER_TTL_S = 30 * DAY_S; // deletion-compliance: user data self-expires
@@ -117,4 +126,89 @@ export async function crownYesterday(
   await redis.hIncrBy(userKey, 'crowns', 1);
   await redis.expire(userKey, USER_TTL_S);
   return info;
+}
+
+const metaKey = (userId: string) => `meta:${userId}`;
+const META_TTL_S = 30 * 86_400;
+
+export async function getMeta(userId: string): Promise<MetaState> {
+  const raw = await redis.get(metaKey(userId));
+  if (!raw) return structuredClone(EMPTY_META);
+  try {
+    return { ...structuredClone(EMPTY_META), ...(JSON.parse(raw) as Partial<MetaState>) };
+  } catch {
+    return structuredClone(EMPTY_META);
+  }
+}
+
+export async function saveMeta(userId: string, meta: MetaState): Promise<void> {
+  await redis.set(metaKey(userId), JSON.stringify(meta));
+  await redis.expire(metaKey(userId), META_TTL_S);
+}
+
+export type GameEndOutcome = {
+  meta: MetaState;
+  coinsEarned: number;
+  missionsCompleted: string[];
+  setCompleted: boolean;
+};
+
+// Server-authoritative mission progress from a validated game result.
+export function applyGameToMeta(
+  meta: MetaState,
+  score: number,
+  stats: GameStats,
+  reachedMult: number
+): GameEndOutcome {
+  const t = meta.totals;
+  t.bumpers += Math.max(0, Math.floor(stats.bumpers));
+  t.slings += Math.max(0, Math.floor(stats.slings));
+  t.rollovers += Math.max(0, Math.floor(stats.rollovers));
+  t.games += 1;
+  t.bestMult = Math.max(t.bestMult, Math.floor(reachedMult));
+
+  const completed: string[] = [];
+  let setCompleted = false;
+
+  const set = missionSet(meta.setNo);
+  for (const def of set.missions) {
+    const current = (() => {
+      switch (def.kind) {
+        case 'bumpers_total':
+          return t.bumpers;
+        case 'slings_total':
+          return t.slings;
+        case 'rollovers_total':
+          return t.rollovers;
+        case 'games_played':
+          return t.games;
+        case 'score_single':
+          return Math.max(meta.progress[def.id] ?? 0, score);
+        case 'mult_reached':
+          return t.bestMult;
+        case 'challenges_posted':
+          return t.brags;
+      }
+    })();
+    const before = meta.progress[def.id] ?? 0;
+    const now = Math.min(def.target, current);
+    meta.progress[def.id] = now;
+    if (before < def.target && now >= def.target) completed.push(def.id);
+  }
+
+  let coins = coinsForGame(score, meta.setNo);
+  if (set.missions.every((d) => (meta.progress[d.id] ?? 0) >= d.target)) {
+    coins += set.rewardCoins;
+    setCompleted = true;
+    if (meta.setNo < MAX_SET) meta.setNo += 1;
+    meta.coinMult = coinMultiplier(meta.setNo);
+  }
+  meta.coins += coins;
+
+  return { meta, coinsEarned: coins, missionsCompleted: completed, setCompleted };
+}
+
+export function recordBrag(meta: MetaState): MetaState {
+  meta.totals.brags += 1;
+  return meta;
 }

@@ -1,6 +1,7 @@
 // Thin API client. Fails soft: when running standalone (local vite, no Devvit
 // server) every call resolves to null and the game stays fully playable.
 import type { InitResponse, ScoreRequest, ScoreResponse } from '../shared/api';
+import type { MetaState } from '../shared/meta';
 
 export async function fetchInit(): Promise<InitResponse | null> {
   try {
@@ -47,6 +48,32 @@ export async function postScore(req: ScoreRequest): Promise<ScoreResponse | null
     if (!r.ok) return null;
     const j = (await r.json()) as ScoreResponse;
     return j.type === 'score' ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchMeta(): Promise<MetaState | null> {
+  try {
+    const r = await fetch('/api/meta');
+    if (!r.ok) return null;
+    const j = (await r.json()) as { meta: MetaState | null };
+    return j.meta;
+  } catch {
+    return null;
+  }
+}
+
+export async function postUnlock(itemId: string): Promise<MetaState | null> {
+  try {
+    const r = await fetch('/api/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId }),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { meta: MetaState };
+    return j.meta;
   } catch {
     return null;
   }

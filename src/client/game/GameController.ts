@@ -38,6 +38,7 @@ export class GameController {
   lit: boolean[] = ROLLOVERS.map(() => false);
   elapsedMs = 0;
   stats = { bumpers: 0, slings: 0, rollovers: 0 };
+  maxMult = 1;
 
   private cooldowns = new Map<string, number>();
 
@@ -87,6 +88,7 @@ export class GameController {
     this.lit = ROLLOVERS.map(() => false);
     this.elapsedMs = 0;
     this.stats = { bumpers: 0, slings: 0, rollovers: 0 };
+    this.maxMult = 1;
     this.cooldowns.clear();
     this.world.resetBall();
   }
@@ -151,6 +153,7 @@ export class GameController {
           events.push({ type: 'rollover', x: r.x, y: r.y, value, index: i });
           if (this.lit.every(Boolean)) {
             this.multiplier = Math.min(SCORE.allLitMultiplierCap, this.multiplier + 1);
+            this.maxMult = Math.max(this.maxMult, this.multiplier);
             this.lit = ROLLOVERS.map(() => false);
             events.push({ type: 'multiplier', value: this.multiplier });
           }

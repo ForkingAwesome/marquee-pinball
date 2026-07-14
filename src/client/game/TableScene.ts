@@ -11,10 +11,12 @@ import {
 } from './constants';
 import { GameController, type GameEvent } from './GameController';
 import { getDailyConfig, utcDateKey } from '../../shared/daily';
-import { fetchInit, postBrag, postScore, postSpotlight } from '../net';
+import { fetchInit, fetchMeta, postBrag, postScore, postSpotlight } from '../net';
 import { connectRealtime, context as devvitContext, showForm, showToast } from '@devvit/web/client';
 import type { InitResponse, ScoreResponse, TickerMsg } from '../../shared/api';
 import { palette, type Palette } from './palette';
+import { SKINS, type MetaState } from '../../shared/meta';
+import type { PauseData } from './PauseScene';
 import { Sfx } from './audio';
 import { project, projectPts, circlePts, type Projected } from './projection';
 
@@ -60,6 +62,9 @@ export class TableScene extends Phaser.Scene {
 
   private init: InitResponse | null = null;
   private lastResult: ScoreResponse | null = null;
+  private meta: MetaState | null = null;
+  private coinText!: Phaser.GameObjects.Text;
+  private pauseBtn!: Phaser.GameObjects.Text;
   private pulses = new Map<number, BumperPulse>();
   private flipWasPressed = [false, false];
   private bumperStreak = 0;
@@ -71,7 +76,10 @@ export class TableScene extends Phaser.Scene {
 
   create(): void {
     const daily = getDailyConfig(utcDateKey(new Date()));
-    this.pal = palette(daily.paletteIndex);
+    const skinPal = SKINS.find(
+      (k) => k.id === localStorage.getItem('skin.selected') && k.kind === 'palette'
+    );
+    this.pal = palette(skinPal?.paletteIndex ?? daily.paletteIndex);
     this.gc = new GameController(daily);
     void this.loadInit();
 
@@ -384,6 +392,20 @@ export class TableScene extends Phaser.Scene {
         align: 'center',
       })
       .setOrigin(0.5, 0);
+    this.coinText = this.add
+      .text(20, DMD_H + 8, '', {
+        fontFamily: 'LilitaOne',
+        fontSize: '22px',
+        color: '#ffd319',
+      })
+      .setStroke('#0d0621', 6);
+
+    this.pauseBtn = this.add
+      .text(GAME_W - 60, DMD_H + 6, '⏸', { fontSize: '26px' })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    this.pauseBtn.on('pointerdown', () => this.openPause());
+
     this.muteBtn = this.add
       .text(GAME_W - 20, DMD_H + 6, '🔊', { fontSize: '24px' })
       .setOrigin(1, 0)
@@ -425,7 +447,9 @@ export class TableScene extends Phaser.Scene {
   }
 
   private async loadInit(): Promise<void> {
-    this.init = await fetchInit();
+    const [init, meta] = await Promise.all([fetchInit(), fetchMeta()]);
+    this.init = init;
+    this.meta = meta;
     this.refreshHud();
   }
 
@@ -471,8 +495,35 @@ export class TableScene extends Phaser.Scene {
       score: this.gc.score,
       durationMs: this.gc.elapsedMs,
       stats: this.gc.stats,
+      reachedMult: this.gc.maxMult,
     });
+    if (this.lastResult?.meta) this.meta = this.lastResult.meta;
+    if (this.lastResult?.coinsEarned) {
+      this.showTicker(`+${this.lastResult.coinsEarned} 🪙${this.lastResult.setCompleted ? ' · MISSION SET CLEARED!' : ''}`);
+    }
     this.refreshHud();
+  }
+
+  private openPause(): void {
+    if (this.scene.isPaused()) return;
+    this.gc.flip(0, false);
+    this.gc.flip(1, false);
+    const data: PauseData = {
+      meta: this.meta,
+      onResume: () => this.scene.resume(),
+      onQuit: () => {
+        this.scene.resume();
+        this.gc.restart();
+        this.lastResult = null;
+        this.bragged = false;
+        this.refreshHud();
+      },
+      onSkinChange: () => {
+        this.scene.restart();
+      },
+    };
+    this.scene.pause();
+    this.scene.launch('Pause', data);
   }
 
   // ---------- input ----------
@@ -534,6 +585,7 @@ export class TableScene extends Phaser.Scene {
         if (evts.length) this.sfx.launch(charge);
         this.handleEvents(evts);
       });
+      kb.on('keydown-P', () => this.openPause());
     }
   }
 
@@ -684,6 +736,7 @@ export class TableScene extends Phaser.Scene {
       this.marqueeText.setText('👑 MARQUEE UNCLAIMED — TOP THE BOARD TO OWN IT');
     }
     this.spotBtn.setText(this.isChamp() ? '[ 🔦 SET YOUR SPOTLIGHT ]' : '');
+    this.coinText.setText(this.meta ? `🪙 ${this.meta.coins.toLocaleString('en-US')}` : '');
 
     this.bragBtn.setText(
       this.gc.phase === 'gameover' && this.lastResult?.accepted && !this.bragged
@@ -784,7 +837,12 @@ export class TableScene extends Phaser.Scene {
     g.fillStyle(0x000000, 0.4);
     g.fillEllipse(bp.x + 3, bp.y + 7, BALL.radiusPx * 2 * bp.k, BALL.radiusPx * 1.1 * bp.k);
     this.ballSprite.setPosition(bp.x, bp.y).setScale(bp.k);
-    this.ballGlow.setPosition(bp.x, bp.y).setTint(this.pal.walls);
+    const ballSkin = SKINS.find(
+      (k) => k.id === localStorage.getItem('skin.selected') && k.kind === 'ball'
+    );
+    const trailTint = ballSkin?.ballTint ?? this.pal.walls;
+    this.trail.setParticleTint(trailTint);
+    this.ballGlow.setPosition(bp.x, bp.y).setTint(trailTint);
     this.ballLight.setPosition(bp.x, bp.y);
     this.trail.setPosition(bp.x, bp.y);
     const moving = this.gc.phase === 'play' && ball.speed > 4;

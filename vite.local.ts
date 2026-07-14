@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 // Run: npx vite --config vite.local.ts
 export default defineConfig({
   root: 'src/client',
+  publicDir: '../../public',
   server: {
     port: 5199,
     open: '/game.html',

@@ -1,8 +1,14 @@
+@font-face {
+  font-family: 'LilitaOne';
+  src: url('/fonts/LilitaOne-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
 body {
   margin: 0;
   padding: 0;
   color: rgba(255, 255, 255, 0.87);
-  background-color: #0a0a14;
+  background-color: #241f38;
 }
 
 #app {

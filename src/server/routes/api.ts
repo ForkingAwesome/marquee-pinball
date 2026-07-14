@@ -15,14 +15,19 @@ import {
   MIN_GAME_DURATION_MS,
 } from '../../shared/scoring';
 import {
+  applyGameToMeta,
   getBest,
   getMarquee,
+  getMeta,
   getRank,
+  recordBrag,
   recordScore,
+  saveMeta,
   setMarquee,
   setSpotlight,
   topEntries,
 } from '../core/state';
+import { FREE_TABLES, SKINS } from '../../shared/meta';
 
 export const api = new Hono();
 
@@ -84,6 +89,18 @@ api.post('/score', async (c) => {
 
   const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
   const { best } = await recordScore(dateKey, userId, username, score);
+
+  // Meta progression: server-computed from the validated result.
+  const durationS = durationMs / 1000;
+  const cappedStats = {
+    bumpers: Math.min(Math.floor(Number(body.stats?.bumpers ?? 0)), Math.ceil(durationS * 4)),
+    slings: Math.min(Math.floor(Number(body.stats?.slings ?? 0)), Math.ceil(durationS * 3)),
+    rollovers: Math.min(Math.floor(Number(body.stats?.rollovers ?? 0)), Math.ceil(durationS * 2)),
+  };
+  const reachedMult = Math.min(5, Math.max(1, Math.floor(Number(body.reachedMult ?? 1))));
+  const metaBefore = await getMeta(userId);
+  const outcome = applyGameToMeta(metaBefore, score, cappedStats, reachedMult);
+  await saveMeta(userId, outcome.meta);
   const [rank, top, marquee] = await Promise.all([
     getRank(dateKey, userId),
     topEntries(dateKey, 10),
@@ -105,7 +122,46 @@ api.post('/score', async (c) => {
     rank,
     top,
     beatMarquee: marquee !== null && score > marquee.score,
+    meta: outcome.meta,
+    coinsEarned: outcome.coinsEarned,
+    missionsCompleted: outcome.missionsCompleted,
+    setCompleted: outcome.setCompleted,
   });
+});
+
+api.get('/meta', async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json({ meta: null });
+  return c.json({ meta: await getMeta(userId) });
+});
+
+api.post('/unlock', async (c) => {
+  const { userId } = context;
+  if (!userId) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Log in first' }, 401);
+  }
+  let body: { itemId?: string };
+  try {
+    body = (await c.req.json()) as { itemId?: string };
+  } catch {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Bad request' }, 400);
+  }
+  const item =
+    SKINS.find((x) => x.id === body.itemId) ?? FREE_TABLES.find((x) => x.id === body.itemId);
+  if (!item) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Unknown item' }, 400);
+  }
+  const meta = await getMeta(userId);
+  if (meta.unlocks.includes(item.id)) {
+    return c.json({ meta }); // already owned — idempotent
+  }
+  if (meta.coins < item.price) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Not enough coins' }, 400);
+  }
+  meta.coins -= item.price;
+  meta.unlocks.push(item.id);
+  await saveMeta(userId, meta);
+  return c.json({ meta });
 });
 
 api.post('/spotlight', async (c) => {
@@ -207,6 +263,9 @@ api.post('/brag', async (c) => {
   });
   await redis.set(guardKey, '1');
   await redis.expire(guardKey, 2 * 86_400);
+
+  const meta = recordBrag(await getMeta(userId));
+  await saveMeta(userId, meta);
 
   return c.json({ ok: true });
 });
