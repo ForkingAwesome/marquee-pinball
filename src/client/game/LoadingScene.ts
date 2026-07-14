@@ -27,7 +27,13 @@ export class LoadingScene extends Phaser.Scene {
       if (file.key === 'loading-bg') this.artOk.bg = false;
       if (file.key === 'logo') this.artOk.logo = false;
     });
-    for (const f of ART_FILES) this.load.image(f.key, artUrl(f));
+    for (const f of ART_FILES) {
+      if (f.key === 'ui-icons' || f.key === 'mission-icons') {
+        this.load.spritesheet(f.key, artUrl(f), { frameWidth: 256, frameHeight: 682 });
+      } else {
+        this.load.image(f.key, artUrl(f));
+      }
+    }
   }
 
   create(): void {

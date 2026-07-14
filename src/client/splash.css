@@ -13,8 +13,16 @@
   align-items: center;
   height: 100vh;
   margin: 0;
-  background: radial-gradient(ellipse at 50% 20%, #1a1a3e 0%, #0a0a14 70%);
+  background:
+    linear-gradient(rgba(20, 16, 50, 0.25), rgba(20, 16, 50, 0.45)),
+    url('/art/sunny/splash-card.jpg') center / cover no-repeat,
+    #4ec0f0;
   overflow: hidden;
+}
+
+.logo {
+  width: min(70%, 340px);
+  filter: drop-shadow(0 4px 10px rgba(20, 16, 50, 0.5));
 }
 
 .cabinet {
@@ -25,43 +33,20 @@
   padding: 12px;
 }
 
-.marquee-box {
-  text-align: center;
-  padding: 14px 30px;
-  border: 2px solid #ffd700;
-  border-radius: 10px;
-  box-shadow:
-    0 0 18px rgba(255, 215, 0, 0.35),
-    inset 0 0 24px rgba(255, 215, 0, 0.08);
-}
-
-.brand {
-  font-size: 2em;
-  font-weight: bold;
-  letter-spacing: 0.35em;
-  color: #ffd700;
-  text-shadow: 0 0 12px rgba(255, 215, 0, 0.8);
-}
-
-.brand-sub {
-  font-size: 1.1em;
-  letter-spacing: 0.8em;
-  color: #ff6b9d;
-  text-shadow: 0 0 10px rgba(255, 107, 157, 0.8);
-  margin-top: 2px;
-}
-
 .champ {
-  margin-top: 10px;
-  font-size: 0.8em;
-  color: #9ad1ff;
-  text-shadow: 0 0 8px rgba(154, 209, 255, 0.6);
+  margin-top: 4px;
+  font-size: 0.85em;
+  font-weight: bold;
+  color: #fff6e6;
+  text-shadow: 0 2px 6px rgba(20, 16, 50, 0.8);
 }
 
 .table-line {
   font-size: 0.95em;
-  color: #8899cc;
+  font-weight: bold;
+  color: #ffd21f;
   letter-spacing: 0.15em;
+  text-shadow: 0 2px 6px rgba(20, 16, 50, 0.8);
 }
 
 .start-button {
@@ -84,6 +69,7 @@
 
 .hint {
   font-size: 0.75em;
-  color: #667;
+  color: #e8e2ff;
   letter-spacing: 0.08em;
+  text-shadow: 0 1px 4px rgba(20, 16, 50, 0.9);
 }

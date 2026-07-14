@@ -1,6 +1,16 @@
 import * as Phaser from 'phaser';
 import { GAME_W, GAME_H } from './constants';
-import { missionSet, coinMultiplier, SKINS, type MetaState } from '../../shared/meta';
+import { missionSet, coinMultiplier, SKINS, type MetaState, type MissionKind } from '../../shared/meta';
+
+const MISSION_ICON_FRAME: Record<MissionKind, number> = {
+  bumpers_total: 0,
+  slings_total: 1,
+  rollovers_total: 1,
+  score_single: 2,
+  games_played: 2,
+  mult_reached: 3,
+  challenges_posted: 3,
+};
 import { postUnlock } from '../net';
 import { showToast } from '@devvit/web/client';
 
@@ -66,15 +76,18 @@ export class PauseScene extends Phaser.Scene {
     // Coins + coin multiplier
     const coins = this.meta?.coins ?? 0;
     const setNo = this.meta?.setNo ?? 1;
+    if (this.textures.exists('ui-icons')) {
+      this.add.image(PX + 44, PY + 166, 'ui-icons', 0).setScale(0.14);
+    }
     this.add
-      .text(PX + 30, PY + 116, `🪙 ${coins.toLocaleString('en-US')}`, {
+      .text(PX + 66, PY + 150, `${coins.toLocaleString('en-US')}`, {
         fontFamily: 'LilitaOne',
         fontSize: '28px',
         color: '#e8a800',
       })
       .setStroke('#ffffff', 5);
     this.add
-      .text(PX + PANEL_W - 30, PY + 116, `COIN MULT x${coinMultiplier(setNo).toFixed(2)}`, {
+      .text(PX + PANEL_W - 48, PY + 156, `x${coinMultiplier(setNo).toFixed(2)} COINS`, {
         fontFamily: 'LilitaOne',
         fontSize: '20px',
         color: '#1670c9',
@@ -83,7 +96,7 @@ export class PauseScene extends Phaser.Scene {
 
     // Mission set
     this.add
-      .text(GAME_W / 2, PY + 172, `MISSION SET ${setNo} — CLEAR TO RAISE COIN MULT`, {
+      .text(GAME_W / 2, PY + 196, `MISSION SET ${setNo} — CLEAR TO RAISE COIN MULT`, {
         fontFamily: 'LilitaOne',
         fontSize: '18px',
         color: '#8a6d5c',
@@ -95,15 +108,20 @@ export class PauseScene extends Phaser.Scene {
     for (let i = 0; i < set.missions.length; i++) {
       const def = set.missions[i]!;
       const done = (progress[def.id] ?? 0) >= def.target;
-      const y = PY + 214 + i * 128;
+      const y = PY + 232 + i * 120;
       const g = this.add.graphics();
       g.fillStyle(done ? 0xd8f5dc : 0xe4ddf7, 1);
-      g.fillRoundedRect(PX + 24, y, PANEL_W - 48, 108, 16);
+      g.fillRoundedRect(PX + 24, y, PANEL_W - 48, 104, 16);
       g.lineStyle(3, done ? 0x28a745 : 0x2e2450, 1);
-      g.strokeRoundedRect(PX + 24, y, PANEL_W - 48, 108, 16);
+      g.strokeRoundedRect(PX + 24, y, PANEL_W - 48, 104, 16);
 
+      if (this.textures.exists('mission-icons')) {
+        this.add
+          .image(PX + 58, y + 54, 'mission-icons', MISSION_ICON_FRAME[def.kind])
+          .setScale(0.22);
+      }
       this.add
-        .text(PX + 44, y + 18, def.label, {
+        .text(PX + 96, y + 18, def.label, {
           fontFamily: 'LilitaOne',
           fontSize: '24px',
           color: '#2e2450',
@@ -129,7 +147,7 @@ export class PauseScene extends Phaser.Scene {
 
     // Skins strip
     this.add
-      .text(PX + 30, PY + 610, 'BALL & CABINET SKINS', {
+      .text(PX + 30, PY + 604, 'BALL & CABINET SKINS', {
         fontFamily: 'LilitaOne',
         fontSize: '18px',
         color: '#8a6d5c',
@@ -140,7 +158,7 @@ export class PauseScene extends Phaser.Scene {
       const col = i % 3;
       const row = Math.floor(i / 3);
       const x = PX + 30 + col * ((PANEL_W - 60) / 3);
-      const y = PY + 646 + row * 84;
+      const y = PY + 636 + row * 84;
       const w = (PANEL_W - 60) / 3 - 12;
       const has = owned.has(skin.id);
       const isSel = selected === skin.id;

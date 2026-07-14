@@ -53,6 +53,7 @@ export class TableScene extends Phaser.Scene {
   private bragged = false;
 
   private ballSprite!: Phaser.GameObjects.Image;
+  private deckArt: Phaser.GameObjects.TileSprite | null = null;
   private ballGlow!: Phaser.GameObjects.Image;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -100,6 +101,29 @@ export class TableScene extends Phaser.Scene {
     this.lights.addLight(sr.x, sr.y, 320, 0xfff2cc, 0.3);
 
     this.cabinetG = this.add.graphics();
+    // Wooden boardwalk deck (art asset) under the field art, masked to the
+    // projected playfield shape and lit by the lamp pools.
+    if (this.textures.exists('deck-tile')) {
+      const deckPts = projectPts([
+        [12, -20],
+        [708, -20],
+        [708, 1310],
+        [12, 1310],
+      ]);
+      const ts = this.add
+        .tileSprite(GAME_W / 2, 715, GAME_W, 1150, 'deck-tile')
+        .setTileScale(0.4)
+        .setLighting(true);
+      const maskG = this.make.graphics({ x: 0, y: 0 }, false);
+      maskG.fillStyle(0xffffff, 1);
+      maskG.beginPath();
+      maskG.moveTo(deckPts[0]!.x, deckPts[0]!.y);
+      for (let i = 1; i < deckPts.length; i++) maskG.lineTo(deckPts[i]!.x, deckPts[i]!.y);
+      maskG.closePath();
+      maskG.fillPath();
+      ts.setMask(maskG.createGeometryMask());
+      this.deckArt = ts;
+    }
     this.fieldG = this.add.graphics().setLighting(true);
     this.fieldGlowG = this.add.graphics(); // emissive: neon cores, lamps, paint
     this.drawCabinet();
@@ -238,8 +262,10 @@ export class TableScene extends Phaser.Scene {
       [708, 1310],
       [12, 1310],
     ]);
-    g.fillStyle(this.pal.bg, 1);
-    this.fillProjected(g, deck);
+    if (!this.deckArt) {
+      g.fillStyle(this.pal.bg, 1);
+      this.fillProjected(g, deck);
+    }
     // Depth shading: darker far field, brighter apron.
     g.fillStyle(0x000000, 0.07);
     this.fillProjected(g, projectPts([[12, -20], [708, -20], [708, 380], [12, 380]]));
@@ -393,13 +419,16 @@ export class TableScene extends Phaser.Scene {
         align: 'center',
       })
       .setOrigin(0.5, 0);
+    if (this.textures.exists('ui-icons')) {
+      this.add.image(36, DMD_H + 24, 'ui-icons', 0).setDisplaySize(34, 90).setScale(0.13);
+    }
     this.coinText = this.add
-      .text(20, DMD_H + 8, '', {
+      .text(56, DMD_H + 10, '', {
         fontFamily: 'LilitaOne',
         fontSize: '22px',
-        color: '#ffd319',
+        color: '#e8a800',
       })
-      .setStroke('#0d0621', 6);
+      .setStroke('#ffffff', 5);
 
     this.pauseBtn = this.add
       .text(GAME_W - 60, DMD_H + 6, '⏸', { fontSize: '26px' })
@@ -737,7 +766,7 @@ export class TableScene extends Phaser.Scene {
       this.marqueeText.setText('👑 MARQUEE UNCLAIMED — TOP THE BOARD TO OWN IT');
     }
     this.spotBtn.setText(this.isChamp() ? '[ 🔦 SET YOUR SPOTLIGHT ]' : '');
-    this.coinText.setText(this.meta ? `🪙 ${this.meta.coins.toLocaleString('en-US')}` : '');
+    this.coinText.setText(this.meta ? this.meta.coins.toLocaleString('en-US') : '');
 
     this.bragBtn.setText(
       this.gc.phase === 'gameover' && this.lastResult?.accepted && !this.bragged
