@@ -307,7 +307,7 @@ api.post('/brag', async (c) => {
   if (!threadId || !isCommentId(threadId)) {
     const thread = await reddit.submitComment({
       id: postId,
-      text: `🎯 **Challenge thread — Table #${daily.tableNo}.** Post your score from inside the game and defend it.`,
+      text: `**Challenge thread — Table #${daily.tableNo}.** Post your score from inside the game and defend it.`,
     });
     threadId = thread.id;
     await redis.set(threadKey, threadId);
@@ -327,7 +327,7 @@ api.post('/brag', async (c) => {
   }
   await reddit.submitComment({
     id: threadId,
-    text: `🎯 u/${username} set **${best.toLocaleString('en-US')}** on Table #${daily.tableNo}. Beat it.`,
+    text: `u/${username} put up **${best.toLocaleString('en-US')}** on Table #${daily.tableNo}. Beat it.`,
   });
   await redis.set(guardKey, '1');
   await redis.expire(guardKey, 2 * 86_400);

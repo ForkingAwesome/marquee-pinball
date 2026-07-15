@@ -1,7 +1,14 @@
 export const SCORE = {
   sling: 75,
-  rollover: 500,
-  allLitMultiplierCap: 5,
+  lamp: 500,
+  skillShot: 5000,
+  luckyExit: 500,
+  bonusTarget: 2500,
+  spinPerSpin: 300,
+  lockBonus: 8000,
+  tubeRide: 500,
+  x2DurationMs: 20_000,
+  multiplierCap: 5,
   ballsPerGame: 3,
 };
 

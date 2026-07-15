@@ -5,10 +5,14 @@ import {
   BALL,
   SCALE,
   BUMPERS,
+  EXTRA_HOLE,
   FLIPPER,
+  GUIDE_RAILS,
+  HOLES,
+  MINI_TARGETS,
   PLUNGER,
   ROLLOVERS,
-  TARGETS,
+  TUBE,
 } from '../core/constants';
 import { createGame } from '../core/rules';
 import { mapById } from '../../../shared/maps';
@@ -35,7 +39,7 @@ import { palette } from '../render/palette';
 import { SKINS, type MetaState } from '../../../shared/meta';
 import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
-import { hit, label, pill } from '../components/ui';
+import { hit, label } from '../components/ui';
 import { project, PAINT_CY, PAINT_H } from '../render/projection';
 import type {
   Game,
@@ -44,8 +48,6 @@ import type {
   Palette,
   PauseData,
 } from '../../types';
-
-const DMD_H = 176;
 
 let s: Phaser.Scene;
 let gc: Game;
@@ -62,22 +64,19 @@ let spotBtn: Phaser.GameObjects.Text;
 let bragBtn: Phaser.GameObjects.Text;
 let tickerText: Phaser.GameObjects.Text;
 let homeBtn: Phaser.GameObjects.Text;
-let coinText: Phaser.GameObjects.Text;
 
 let ballSprite: Phaser.GameObjects.Image;
-let rolloverGlows: Phaser.GameObjects.Image[];
+let plungerKnob: Phaser.GameObjects.Image;
+let plungerSpring: Phaser.GameObjects.Image;
 let flipperSprites: Phaser.GameObjects.Image[];
-let burst: Phaser.GameObjects.Particles.ParticleEmitter;
 let ballLight: Phaser.GameObjects.Light;
 let bumperLights: Phaser.GameObjects.Light[];
-let mascot: Phaser.GameObjects.Image;
 
 let serverInit: InitResponse | null;
 let meta: MetaState | null;
 let lastResult: ScoreResponse | null;
 let bragged: boolean;
 let celebrating: boolean;
-let mascotResetAt: number;
 let flipWasPressed: [boolean, boolean];
 let bumperStreak: number;
 let lastBumperAt: number;
@@ -98,8 +97,6 @@ export const tableScene = {
     lastResult = null;
     bragged = false;
     celebrating = false;
-    mascotResetAt = 0;
-    rolloverGlows = [];
     flipperSprites = [];
     bumperLights = [];
     flipWasPressed = [false, false];
@@ -137,30 +134,19 @@ export const tableScene = {
     s.add
       .image(GAME_W / 2, PAINT_CY, 'playfield')
       .setDisplaySize(GAME_W, PAINT_H);
-    s.add
-      .image(GAME_W / 2, DMD_H / 2 + 2, 'scoreboard')
-      .setDisplaySize(GAME_W - 24, DMD_H - 14);
 
-    burst = s.add.particles(0, 0, 'spark-particle', {
-      speed: { min: 50, max: 300 },
-      lifespan: { min: 180, max: 460 },
-      scale: { start: 0.8, end: 0 },
-      blendMode: Phaser.BlendModes.ADD,
-      emitting: false,
-    });
+    for (const r of GUIDE_RAILS) {
+      const q0 = project(r.from[0], r.from[1]);
+      const q1 = project(r.to[0], r.to[1]);
+      const len = Math.hypot(q1.x - q0.x, q1.y - q0.y);
+      s.add
+        .image((q0.x + q1.x) / 2, (q0.y + q1.y) / 2, 'rail')
+        .setRotation(Math.atan2(q1.y - q0.y, q1.x - q0.x))
+        .setDisplaySize(len + 30 * q0.k, 30 * q0.k);
+    }
 
     dynG = s.add.graphics().setLighting(true);
 
-    for (const r of ROLLOVERS) {
-      const c = project(r.x, r.y);
-      const glow = s.add
-        .image(c.x, c.y, 'spark-particle')
-        .setDisplaySize(r.r * 4 * c.k, r.r * 4 * c.k)
-        .setTint(0xffd21f)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setAlpha(0);
-      rolloverGlows.push(glow);
-    }
     for (const side of [0, 1] as const) {
       const img = s.add.image(-100, -100, 'flipper');
       img.setOrigin(FLIPPER.artOriginX, FLIPPER.artOriginY);
@@ -169,14 +155,8 @@ export const tableScene = {
     }
 
     dynGlowG = s.add.graphics();
-    for (const lamp of [sl, sr]) {
-      s.add
-        .image(lamp.x, lamp.y, 'spark-particle')
-        .setDisplaySize(320, 320)
-        .setAlpha(0.05)
-        .setTint(0xffe9b0)
-        .setBlendMode(Phaser.BlendModes.ADD);
-    }
+    plungerSpring = s.add.image(-100, -100, 'plunger-spring');
+    plungerKnob = s.add.image(-100, -100, 'plunger-knob');
     const ballSkin = SKINS.find(
       (k) => k.id === localStorage.getItem('skin.ball') && k.kind === 'ball'
     );
@@ -184,6 +164,18 @@ export const tableScene = {
       .image(-100, -100, 'ball')
       .setDisplaySize(BALL.radiusPx * 2 + 2, BALL.radiusPx * 2 + 2)
       .setTint(ballSkin?.ballTint ?? 0xffffff);
+
+    const paintTop = PAINT_CY - PAINT_H / 2;
+    const sx = GAME_W / 941;
+    const sy = PAINT_H / 1672;
+    s.add
+      .image(50 * sx, paintTop + 680 * sy, 'over-l')
+      .setOrigin(0, 0)
+      .setDisplaySize(260 * sx, 460 * sy);
+    s.add
+      .image(615 * sx, paintTop + 180 * sy, 'over-r')
+      .setOrigin(0, 0)
+      .setDisplaySize(185 * sx, 480 * sy);
 
     buildHud();
     setupInput();
@@ -195,10 +187,6 @@ export const tableScene = {
 
   update(this: Phaser.Scene, _time: number, deltaMs: number): void {
     handleEvents(gc.step(Math.min(deltaMs, 50)));
-    if (mascotResetAt && gc.elapsedMs > mascotResetAt) {
-      mascot.setFrame(0);
-      mascotResetAt = 0;
-    }
     drawDynamic(deltaMs);
   },
 };
@@ -206,17 +194,17 @@ export const tableScene = {
 function buildHud(): void {
   const ink = Phaser.Display.Color.IntegerToColor(pal.wallsDim).rgba;
 
-  scoreText = label(s, GAME_W / 2, 34, '0', 52, {
+  scoreText = label(s, GAME_W / 2, 16, '0', 46, {
     origin: [0.5, 0],
-    stroke: [ink, 10],
+    stroke: [ink, 9],
   });
-  marqueeText = label(s, GAME_W / 2, 110, '', 19, {
+  marqueeText = label(s, GAME_W / 2, 96, '', 18, {
     color: '#b8860b',
     origin: [0.5, 0],
   });
   marqueeText.enableFilters();
   marqueeText.filters?.internal.addGlow(0xffd700, 2, 0);
-  tickerText = label(s, GAME_W / 2, DMD_H - 26, '', 16, {
+  tickerText = label(s, GAME_W / 2, 70, '', 16, {
     color: '#c2570f',
     origin: 0.5,
   }).setAlpha(0);
@@ -235,7 +223,7 @@ function buildHud(): void {
   })
     .setInteractive({ useHandCursor: true })
     .on('pointerdown', () => void postChallenge());
-  spotBtn = label(s, GAME_W / 2, 134, '', 15, {
+  spotBtn = label(s, GAME_W / 2, 122, '', 15, {
     color: '#0d7a9c',
     origin: [0.5, 0],
   })
@@ -255,59 +243,21 @@ function buildHud(): void {
     })
     .setOrigin(0.5, 0);
 
-  pill(s, 14, DMD_H + 2, 54, 44);
-  label(s, 41, DMD_H + 23, '←', 28, { origin: 0.5 });
-  hit(s, 41, DMD_H + 24, 54, 44, () => {
+  const chipY = 44;
+  s.add.nineslice(52, chipY, 'navbar-pill', undefined, 72, 56, 36, 36);
+  label(s, 52, chipY - 1, '←', 28, {
+    origin: 0.5,
+    stroke: ['#1a1433', 4],
+  });
+  hit(s, 52, chipY, 72, 56, () => {
     if (gc.phase === 'play') openPause();
     else s.scene.start('Home');
   });
 
-  pill(s, 76, DMD_H + 2, 116, 44);
-  s.add.image(100, DMD_H + 24, 'icon-coin').setScale(0.13);
-  coinText = label(s, 120, DMD_H + 24, '', 22, {
-    color: '#ffd21f',
-    origin: [0, 0.5],
-    stroke: ['#1a1433', 4],
-  });
-
-  const pauseX = GAME_W - 118;
-  const pauseG = pill(s, pauseX, DMD_H + 2, 44, 44);
-  pauseG.fillStyle(0xffffff, 1);
-  pauseG.fillRoundedRect(pauseX + 14, DMD_H + 14, 6, 20, 3);
-  pauseG.fillRoundedRect(pauseX + 25, DMD_H + 14, 6, 20, 3);
-  hit(s, pauseX + 22, DMD_H + 24, 48, 48, openPause, 'pointerdown');
-
-  const muteX = GAME_W - 62;
-  const muteG = pill(s, muteX, DMD_H + 2, 44, 44);
-  muteG.fillStyle(0xffffff, 1);
-  muteG.beginPath();
-  muteG.moveTo(muteX + 12, DMD_H + 20);
-  muteG.lineTo(muteX + 18, DMD_H + 20);
-  muteG.lineTo(muteX + 26, DMD_H + 13);
-  muteG.lineTo(muteX + 26, DMD_H + 35);
-  muteG.lineTo(muteX + 18, DMD_H + 28);
-  muteG.lineTo(muteX + 12, DMD_H + 28);
-  muteG.closePath();
-  muteG.fillPath();
-  muteG.lineStyle(3, 0xffffff, 1);
-  muteG.beginPath();
-  muteG.arc(muteX + 28, DMD_H + 24, 7, -0.85, 0.85);
-  muteG.strokePath();
-  const muteSlash = s.add.graphics();
-  muteSlash.lineStyle(4, 0xe23b3b, 1);
-  muteSlash.lineBetween(muteX + 8, DMD_H + 8, muteX + 36, DMD_H + 40);
-  muteSlash.setVisible(sfx.muted);
-  hit(
-    s,
-    muteX + 22,
-    DMD_H + 24,
-    48,
-    48,
-    () => muteSlash.setVisible(sfx.toggleMute()),
-    'pointerdown'
-  );
-
-  mascot = s.add.image(66, DMD_H / 2 + 6, 'mascot', 0).setDisplaySize(88, 88);
+  const gearX = GAME_W - 68;
+  s.add.nineslice(gearX, chipY, 'navbar-pill', undefined, 72, 56, 36, 36);
+  s.add.image(gearX, chipY, 'icon-gear').setScale(0.18);
+  hit(s, gearX, chipY, 72, 56, openPause, 'pointerdown');
 }
 
 function isChamp(): boolean {
@@ -360,7 +310,7 @@ function connectTicker(): void {
       if (devvitContext.userId && msg.t2 === devvitContext.userId) return;
       const rank = msg.rank ? ` · #${msg.rank} today` : '';
       showTicker(
-        `u/${msg.username} just scored ${msg.score.toLocaleString('en-US')}${rank}`
+        `u/${msg.username} scored ${msg.score.toLocaleString('en-US')}${rank}`
       );
     },
   });
@@ -377,7 +327,7 @@ async function postChallenge(): Promise<void> {
   const res = await postBrag();
   if (res === 'ok') {
     bragged = true;
-    showToast('Challenge posted to the thread 🎯');
+    showToast('Challenge posted.');
   } else if (res === 'already') {
     bragged = true;
     showToast('You already posted a challenge today');
@@ -398,7 +348,7 @@ async function submitFinalScore(): Promise<void> {
   if (lastResult?.meta) meta = lastResult.meta;
   if (lastResult?.coinsEarned) {
     showTicker(
-      `+${lastResult.coinsEarned} 🪙${lastResult.setCompleted ? ' · MISSION SET CLEARED!' : ''}`
+      `+${lastResult.coinsEarned} COINS${lastResult.setCompleted ? ' · SET CLEARED' : ''}`
     );
   }
   if (isNewBest()) {
@@ -464,17 +414,6 @@ function celebrate(): void {
     scale: 1,
     duration: 450,
     ease: 'Back.easeOut',
-  });
-
-  const m = s.add.image(GAME_W / 2, 780, 'mascot', 3).setDisplaySize(320, 320);
-  c.add(m);
-  s.tweens.add({
-    targets: m,
-    y: 756,
-    duration: 900,
-    yoyo: true,
-    repeat: -1,
-    ease: 'Sine.easeInOut',
   });
 
   const sparks = s.add.particles(GAME_W / 2, 480, 'spark-particle', {
@@ -607,18 +546,6 @@ function applyFlipPointers(): void {
   setFlip(1, right);
 }
 
-function react(frame: number, ms = 1300): void {
-  mascot.setFrame(frame);
-  mascotResetAt = gc.elapsedMs + ms;
-  s.tweens.add({
-    targets: mascot,
-    scale: mascot.scale * 1.12,
-    duration: 110,
-    yoyo: true,
-    ease: 'Sine.easeInOut',
-  });
-}
-
 function popScore(tx: number, ty: number, value: number, color: string): void {
   const p = project(tx, ty);
   const t = label(s, p.x, p.y, `+${value}`, 24, {
@@ -649,33 +576,70 @@ function handleEvents(events: GameEvent[]): void {
           light.intensity = 2.0;
           s.tweens.add({ targets: light, intensity: 0, duration: 340 });
         }
-        const p = project(e.x, e.y);
-        burst.setParticleTint(pal.bumperRing);
-        burst.explode(14, p.x, p.y);
         popScore(e.x, e.y - 44, e.value, '#d63b3f');
         s.cameras.main.shake(60, 0.0035);
         sfx.bumper(bumperStreak);
-        if (bumperStreak >= 5) react(1);
         break;
       }
       case 'sling': {
-        const p = project(e.x, e.y);
-        burst.setParticleTint(pal.walls);
-        burst.explode(10, p.x, p.y);
         popScore(e.x, e.y - 36, e.value, '#1670c9');
         sfx.sling();
         break;
       }
-      case 'rollover': {
-        const p = project(e.x, e.y);
-        burst.setParticleTint(pal.accent);
-        burst.explode(12, p.x, p.y);
+      case 'lamp': {
         popScore(e.x, e.y + 40, e.value, '#c2570f');
         sfx.rollover();
         break;
       }
+      case 'skill': {
+        popScore(560, 140, e.value, '#e8a800');
+        showTicker('SKILL SHOT!');
+        sfx.multiplier();
+        s.cameras.main.flash(140, 60, 45, 20);
+        break;
+      }
+      case 'extraLit': {
+        showTicker('EXTRA BALL LIT — SHOOT THE LEFT HOLE');
+        sfx.multiplier();
+        break;
+      }
+      case 'extraBall': {
+        showTicker('EXTRA BALL!');
+        sfx.multiplier();
+        s.cameras.main.flash(160, 20, 90, 40);
+        break;
+      }
+      case 'x2': {
+        showTicker('DOUBLE SCORING — 20 SECONDS');
+        sfx.multiplier();
+        break;
+      }
+      case 'bonus': {
+        popScore(e.x, e.y - 30, e.value, '#8a4ddb');
+        sfx.sling();
+        break;
+      }
+      case 'mystery': {
+        if (e.value) popScore(e.x, e.y - 30, e.value, '#d63b3f');
+        showTicker(`MYSTERY: ${e.label}`);
+        sfx.multiplier();
+        break;
+      }
+      case 'lockLit': {
+        showTicker('LOCK LIT — SHOOT THE TUBE');
+        sfx.multiplier();
+        break;
+      }
+      case 'lockIn':
+        if (e.lit) showTicker('BALL LOCKED!');
+        sfx.drain();
+        break;
+      case 'lockOut': {
+        popScore(TUBE.exit.x + 50, TUBE.exit.y, e.value, '#8a4ddb');
+        sfx.launch(0.6);
+        break;
+      }
       case 'multiplier': {
-        react(2);
         sfx.multiplier();
         s.cameras.main.flash(140, 40, 30, 90);
         s.tweens.add({
@@ -687,58 +651,21 @@ function handleEvents(events: GameEvent[]): void {
         });
         break;
       }
-      case 'target': {
-        const p = project(e.x, e.y);
-        burst.setParticleTint(pal.walls);
-        burst.explode(10, p.x, p.y);
-        popScore(e.x, e.y - 30, e.value, '#d63b3f');
-        sfx.sling();
-        break;
-      }
-      case 'bank': {
-        react(3);
-        popScore(
-          TARGETS.spots[1]!.x,
-          TARGETS.spots[1]!.y - 70,
-          e.value,
-          '#e8a800'
-        );
-        sfx.multiplier();
-        s.cameras.main.flash(120, 60, 45, 20);
-        break;
-      }
       case 'saucerIn':
         sfx.drain();
         break;
       case 'saucerOut': {
-        react(5);
-        const p = project(e.x, e.y);
-        burst.setParticleTint(0xffd21f);
-        burst.explode(18, p.x, p.y);
         popScore(e.x + 40, e.y, e.value, '#c2570f');
         sfx.launch(0.6);
         break;
       }
-      case 'spinner': {
+      case 'spin': {
         popScore(e.x + 44, e.y - 20, e.value, '#1670c9');
+        showTicker(`SPINNER x${e.spins}`);
         sfx.rollover();
         break;
       }
-      case 'orbit': {
-        react(3);
-        popScore(360, 200, e.value, '#e8a800');
-        sfx.multiplier();
-        s.tweens.add({
-          targets: s.cameras.main,
-          zoom: 1.03,
-          duration: 80,
-          yoyo: true,
-          ease: 'Sine.easeInOut',
-        });
-        break;
-      }
       case 'drain':
-        react(4, 1600);
         s.cameras.main.shake(150, 0.005);
         sfx.drain();
         break;
@@ -755,14 +682,14 @@ function refreshHud(): void {
   scoreText.setText(gc.score.toLocaleString('en-US'));
 
   if (gc.phase === 'launch') {
-    promptText.setText('HOLD & RELEASE\nTO LAUNCH');
+    promptText.setText('HOLD TO CHARGE\nRELEASE TO LAUNCH');
   } else if (gc.phase === 'gameover') {
     const lines = [`GAME OVER — ${gc.score.toLocaleString('en-US')}`];
     const r = lastResult;
     if (mode === 'free') {
       if (r?.coinsEarned) lines.push(`+${r.coinsEarned} COINS BANKED`);
     } else if (r?.accepted) {
-      if (r.beatMarquee) lines.push('🔥 YOU BEAT THE MARQUEE SCORE!');
+      if (r.beatMarquee) lines.push('YOU BEAT THE MARQUEE SCORE');
       if (r.rank) lines.push(`TODAY'S RANK: #${r.rank}`);
     } else if (serverInit && !serverInit.loggedIn) {
       lines.push('LOG IN TO ENTER THE BOARD');
@@ -776,22 +703,21 @@ function refreshHud(): void {
   const m = serverInit?.marquee;
   if (m) {
     const spot =
-      m.spotlight?.kind === 'subreddit' ? ` · 🔦 r/${m.spotlight.value}` : '';
+      m.spotlight?.kind === 'subreddit' ? ` · shining on r/${m.spotlight.value}` : '';
     marqueeText.setText(
-      `👑 u/${m.username} · ${m.score.toLocaleString('en-US')}${spot}`
+      `MARQUEE: u/${m.username} · ${m.score.toLocaleString('en-US')}${spot}`
     );
   } else if (serverInit) {
-    marqueeText.setText('👑 MARQUEE UNCLAIMED — TOP THE BOARD TO OWN IT');
+    marqueeText.setText('MARQUEE OPEN — TOP TODAY’S BOARD TO OWN IT');
   }
-  spotBtn.setText(isChamp() ? '[ 🔦 SET YOUR SPOTLIGHT ]' : '');
-  coinText.setText(meta ? meta.coins.toLocaleString('en-US') : '');
+  spotBtn.setText(isChamp() ? '[ SET YOUR SPOTLIGHT ]' : '');
 
   bragBtn.setText(
     gc.phase === 'gameover' && lastResult?.accepted && !bragged
-      ? '[ 🎯 POST CHALLENGE ]'
+      ? '[ POST CHALLENGE ]'
       : ''
   );
-  homeBtn.setText(gc.phase === 'gameover' ? '[ ⌂  HOME ]' : '');
+  homeBtn.setText(gc.phase === 'gameover' ? '[ HOME ]' : '');
 
   if (gc.phase === 'gameover') {
     const top = lastResult?.top ?? serverInit?.top ?? [];
@@ -812,55 +738,17 @@ function drawDynamic(deltaMs: number): void {
   g.clear();
   gl.clear();
 
-  for (let i = 0; i < ROLLOVERS.length; i++) {
-    rolloverGlows[i]!.setAlpha(gc.lit[i] ? 0.55 : 0);
-  }
-
-  for (let i = 0; i < TARGETS.spots.length; i++) {
-    const t = TARGETS.spots[i]!;
-    const c = project(t.x, t.y);
-    const down = gc.targetsDown[i] === true;
-    const w = TARGETS.wPx * c.k;
-    const h = TARGETS.hPx * c.k;
-    if (down) {
-      g.fillStyle(0x2e2450, 0.35);
-      g.fillRoundedRect(c.x - w / 2, c.y - h / 2 + 3, w, h, 4);
-    } else {
-      g.fillStyle(0x000000, 0.3);
-      g.fillRoundedRect(c.x - w / 2 + 2, c.y - h / 2 + 5, w, h + 6, 5);
-      gl.fillStyle(pal.walls, 1);
-      gl.fillRoundedRect(c.x - w / 2, c.y - h / 2 - 8, w, h + 12, 5);
-      gl.fillStyle(0xffffff, 0.35);
-      gl.fillRoundedRect(c.x - w / 2, c.y - h / 2 - 8, w, 6, 3);
-      gl.lineStyle(3, pal.wallsDim, 1);
-      gl.strokeRoundedRect(c.x - w / 2, c.y - h / 2 - 8, w, h + 12, 5);
-    }
-  }
-
-  const pull = gc.phase === 'launch' ? 14 * gc.charge : 0;
+  const pull = gc.phase === 'launch' ? 20 * gc.charge : 0;
   {
-    const px = PLUNGER.ballRestPx.x;
-    const baseY = PLUNGER.floorTopY + 26;
-    const knobY = PLUNGER.floorTopY + 4 + pull;
-    const base = project(px, baseY);
-    const knob = project(px, knobY);
-    const k = knob.k;
-    g.fillStyle(pal.wallsDim, 1);
-    g.fillRoundedRect(base.x - 19 * k, base.y - 4 * k, 38 * k, 8 * k, 4 * k);
-    g.lineStyle(4 * k, 0x565b73, 1);
-    g.lineBetween(knob.x, knob.y, base.x, base.y);
-    const coils = 4;
-    for (let i = 1; i <= coils; i++) {
-      const t = i / (coils + 1);
-      const cy = knob.y + (base.y - knob.y) * t;
-      const cx = knob.x + (base.x - knob.x) * t;
-      g.lineStyle(3.5 * k, 0xd9dded, 1);
-      g.lineBetween(cx - 11 * k, cy + 2 * k, cx + 11 * k, cy - 2 * k);
-    }
-    gl.fillStyle(0xe23b3b, 1);
-    gl.fillEllipse(knob.x, knob.y, 26 * k, 12 * k);
-    gl.fillStyle(0xffffff, 0.45);
-    gl.fillEllipse(knob.x - 5 * k, knob.y - 3 * k, 9 * k, 3.5 * k);
+    const seat = project(PLUNGER.ballRestPx.x, PLUNGER.floorTopY + 6 + pull);
+    const base = project(PLUNGER.ballRestPx.x, 1348);
+    const springTop = seat.y + 6 * seat.k;
+    plungerSpring
+      .setPosition(seat.x, (springTop + base.y) / 2)
+      .setDisplaySize(42 * seat.k, base.y - springTop);
+    plungerKnob
+      .setPosition(seat.x, seat.y)
+      .setDisplaySize(38 * seat.k, 38 * seat.k);
   }
 
   if (gc.phase === 'launch') {
@@ -892,12 +780,17 @@ function drawDynamic(deltaMs: number): void {
     spr.setScale(scale, scale * FLIPPER.artScaleY);
   }
 
+  const transit = gc.transit();
   const ball = gc.world.ball();
-  const bp = project(ball.x, ball.y + pull);
-  const underground = gc.ballUnderground();
-  ballSprite.setVisible(!underground);
+  const shown = transit ?? {
+    x: ball.x,
+    y: ball.y + pull,
+    visible: !gc.ballUnderground(),
+  };
+  const bp = project(shown.x, shown.y);
+  ballSprite.setVisible(shown.visible);
 
-  if (gc.phase === 'play' && ball.speed > 7) {
+  if (!transit && gc.phase === 'play' && ball.speed > 7) {
     const dx = ball.vx;
     const dy = -ball.vy;
     const mag = Math.hypot(dx, dy) || 1;
@@ -920,7 +813,7 @@ function drawDynamic(deltaMs: number): void {
       );
     }
   }
-  if (!underground) {
+  if (shown.visible) {
     g.fillStyle(0x000000, 0.4);
     g.fillEllipse(
       bp.x + 3,
@@ -930,7 +823,9 @@ function drawDynamic(deltaMs: number): void {
     );
   }
   ballSprite.setPosition(bp.x, bp.y);
-  ballSprite.rotation += (ball.vx / (BALL.radiusPx / SCALE)) * (deltaMs / 1000);
+  if (!transit)
+    ballSprite.rotation +=
+      (ball.vx / (BALL.radiusPx / SCALE)) * (deltaMs / 1000);
   const sinking = gc.activeHole >= 0;
   const sinkT = sinking
     ? Math.max(0.35, (gc.holeHoldUntil - gc.elapsedMs) / 650)
@@ -940,13 +835,29 @@ function drawDynamic(deltaMs: number): void {
   ballSprite.setAlpha(sinking ? 0.55 + 0.45 * sinkT : 1);
   ballLight.setPosition(bp.x, bp.y);
 
-  if (gc.phase === 'launch') {
-    gl.lineStyle(2, pal.accent, 0.7);
-    gl.strokeEllipse(
-      bp.x,
-      bp.y,
-      (BALL.radiusPx + 7) * 2 * bp.k,
-      (BALL.radiusPx + 7) * 1.8 * bp.k
-    );
+  const pulse = 0.6 + 0.4 * Math.sin(gc.elapsedMs / 220);
+  for (let i = 0; i < ROLLOVERS.length; i++) {
+    if (!gc.lit[i]) continue;
+    const r = ROLLOVERS[i]!;
+    const p = project(r.x, r.y);
+    gl.fillStyle(0xffd21f, 0.4);
+    gl.fillEllipse(p.x, p.y, 34 * p.k, 30 * p.k);
+  }
+  if (gc.extraLit) {
+    const h = HOLES[EXTRA_HOLE]!;
+    const p = project(h.x, h.y);
+    gl.lineStyle(4, 0x2ec27e, 0.5 + 0.4 * pulse);
+    gl.strokeEllipse(p.x, p.y, 78 * p.k, 70 * p.k);
+  }
+  if (gc.lockLit) {
+    const p = project(TUBE.exit.x, TUBE.exit.y - 40);
+    gl.lineStyle(4, 0xb26df2, 0.5 + 0.4 * pulse);
+    gl.strokeEllipse(p.x, p.y, 70 * p.k, 62 * p.k);
+  }
+  if (gc.elapsedMs < gc.x2Until) {
+    const m = MINI_TARGETS[1]!;
+    const p = project(m.x, m.y);
+    gl.lineStyle(3, 0x9ef01a, 0.4 + 0.5 * pulse);
+    gl.strokeEllipse(p.x, p.y, 64 * p.k, 58 * p.k);
   }
 }

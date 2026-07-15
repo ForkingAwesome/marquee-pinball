@@ -47,5 +47,11 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"
+  },
+  "dev": {
+    "subreddit": "marquee_pinball_dev"
+  },
+  "marketingAssets": {
+    "icon": "icon.png"
   }
 }

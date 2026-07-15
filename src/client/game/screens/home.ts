@@ -140,13 +140,13 @@ async function loadData(): Promise<void> {
   if (init?.marquee) {
     const spot =
       init.marquee.spotlight?.kind === 'subreddit'
-        ? ` · 🔦 r/${init.marquee.spotlight.value}`
+        ? ` · shining on r/${init.marquee.spotlight.value}`
         : '';
     marqueeLine.setText(
-      `👑 u/${init.marquee.username} · ${init.marquee.score.toLocaleString('en-US')}${spot}`
+      `Marquee: u/${init.marquee.username} · ${init.marquee.score.toLocaleString('en-US')}${spot}`
     );
   } else if (init) {
-    marqueeLine.setText('👑 Marquee unclaimed — top the board to own it');
+    marqueeLine.setText('Marquee unclaimed — top the board to own it');
   }
 }
 
@@ -437,7 +437,7 @@ function fillBoards(c: Phaser.GameObjects.Container, py: number): void {
         s,
         GAME_W / 2 + 264,
         y - 18,
-        has ? (isSel ? '★ SELECTED' : 'SELECT') : `🪙 ${m.price}`,
+        has ? (isSel ? '★ SELECTED' : 'SELECT') : `${m.price} COINS`,
         18,
         {
           color: has && !isSel ? '#1670c9' : '#e8a800',

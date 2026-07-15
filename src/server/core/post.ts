@@ -8,15 +8,15 @@ export const createDailyPost = async (now: Date) => {
   const marquee = await getMarquee(dateKey);
 
   const champLine = marquee
-    ? `u/${marquee.username} holds the marquee at ${marquee.score.toLocaleString('en-US')}.`
-    : 'The marquee is unclaimed.';
+    ? `u/${marquee.username} holds the marquee at ${marquee.score.toLocaleString('en-US')}`
+    : 'the marquee is up for grabs';
 
   return await reddit.submitCustomPost({
-    title: `🕹️ Table #${daily.tableNo} — ${daily.gimmick.name}. ${champLine}`,
+    title: `Table #${daily.tableNo}: ${daily.gimmick.name} — ${champLine}`,
     entry: 'default',
     postData: { dateKey },
     textFallback: {
-      text: `Marquee Pinball — Table #${daily.tableNo} (${daily.gimmick.name}). Today's high score owns tomorrow's marquee. Play on the Reddit app or new reddit.`,
+      text: `Marquee Pinball, Table #${daily.tableNo} (${daily.gimmick.name}). Highest score today owns the marquee tomorrow. Open on the Reddit app to play.`,
     },
   });
 };

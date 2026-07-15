@@ -24,8 +24,8 @@ import {
   b2Body_GetLinearVelocity,
   b2Body_SetBullet,
   b2Body_SetAwake,
+  b2Body_EnableSleep,
   b2RevoluteJoint_SetMotorSpeed,
-  CreateBoxPolygon,
 } from 'phaser-box2d/dist/PhaserBox2D.js';
 import {
   SCALE,
@@ -115,6 +115,7 @@ export function createWorld(
       friction: FLIPPER.friction,
     });
     track(cap.bodyId);
+    b2Body_EnableSleep(cap.bodyId, false);
 
     const joint = CreateRevoluteJoint({
       worldId,
@@ -123,7 +124,9 @@ export function createWorld(
       anchorA: new b2Vec2(0, 0),
       anchorB: new b2Vec2(0, 0),
       enableLimit: true,
-      lowerAngle: dir === 1 ? -FLIPPER.restAngle : -FLIPPER.raisedAngle,
+      lowerAngle:
+        (dir === 1 ? -FLIPPER.restAngle : -FLIPPER.raisedAngle) +
+        FLIPPER.limitSag,
       upperAngle: dir === 1 ? FLIPPER.raisedAngle : FLIPPER.restAngle,
       enableMotor: true,
       motorSpeed: -dir * FLIPPER.returnSpeed,
@@ -169,21 +172,28 @@ export function createWorld(
     };
   }
 
+  const FIXED_MS = 1000 / 120;
+  let acc = 0;
+
   return {
     flippers,
     ball,
 
-    step(deltaMs, subStepCount = 8) {
-      WorldStep({ worldId, deltaTime: deltaMs / 1000, subStepCount });
+    step(deltaMs, subStepCount = 4) {
+      acc = Math.min(acc + deltaMs, 100);
+      while (acc >= FIXED_MS) {
+        acc -= FIXED_MS;
+        WorldStep({ worldId, deltaTime: FIXED_MS / 1000, subStepCount });
 
-      const v = b2Body_GetLinearVelocity(ballId);
-      const speed = Math.hypot(v.x, v.y);
-      const damping = tuning.ballDamping ?? 0;
-      let kv = 1;
-      if (damping > 0) kv *= Math.max(0, 1 - (damping * deltaMs) / 1000);
-      if (speed * kv > BALL.maxSpeed) kv = BALL.maxSpeed / speed;
-      if (kv !== 1)
-        b2Body_SetLinearVelocity(ballId, new b2Vec2(v.x * kv, v.y * kv));
+        const v = b2Body_GetLinearVelocity(ballId);
+        const speed = Math.hypot(v.x, v.y);
+        const damping = tuning.ballDamping ?? 0;
+        let kv = 1;
+        if (damping > 0) kv *= Math.max(0, 1 - (damping * FIXED_MS) / 1000);
+        if (speed * kv > BALL.maxSpeed) kv = BALL.maxSpeed / speed;
+        if (kv !== 1)
+          b2Body_SetLinearVelocity(ballId, new b2Vec2(v.x * kv, v.y * kv));
+      }
     },
 
     setFlipper(side, pressed) {
@@ -218,24 +228,6 @@ export function createWorld(
     addBallVelocity(dvx, dvy) {
       const v = b2Body_GetLinearVelocity(ballId);
       b2Body_SetLinearVelocity(ballId, new b2Vec2(v.x + dvx, v.y + dvy));
-    },
-
-    createStaticBox(xPx, yPx, wPx, hPx) {
-      const box = CreateBoxPolygon({
-        worldId,
-        type: b2BodyType.b2_staticBody,
-        position: vec(xPx, yPx),
-        size: new b2Vec2(toM(wPx / 2), toM(hPx / 2)),
-        density: 1,
-        friction: 0.3,
-        restitution: 0.35,
-      });
-      return track(box.bodyId);
-    },
-
-    moveBody(bodyId, xPx, yPx) {
-      b2Body_SetTransform(bodyId, vec(xPx, yPx), b2MakeRot(0));
-      b2Body_SetAwake(ballId, true);
     },
   };
 }

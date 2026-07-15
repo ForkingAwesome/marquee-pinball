@@ -4,12 +4,13 @@ import { ART_FILES, ICONS, artUrl } from '../render/theme';
 import { label } from '../components/ui';
 
 const TIPS = [
-  'Flip late — mid-blade hits launch hardest',
+  'Flip late. Mid-blade hits fly hardest',
   "Today's high score owns tomorrow's marquee",
-  'Light all three top lanes to raise your multiplier',
-  'Full plunger power orbits the whole table',
+  'Roll all three lamps and the extra ball hole lights up',
+  'The skill shot lives near the top of the plunger, not at full power',
+  'Hit all three targets to light the lock',
   'Post a challenge and make them beat it',
-  'Mission sets raise your coin multiplier forever',
+  'Clear mission sets to bank more coins per game',
 ];
 
 export const loadingScene = {

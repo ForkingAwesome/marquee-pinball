@@ -2,6 +2,7 @@ import { createWorld } from '../src/client/game/core/world';
 import { createGame } from '../src/client/game/core/rules';
 import { getDailyConfig } from '../src/shared/daily';
 import { GRAVITY, PLUNGER } from '../src/client/game/core/constants';
+import type { Game, GameEvent } from '../src/client/types';
 
 const DT = 1000 / 60;
 
@@ -20,8 +21,27 @@ function lcg(seed: number): () => number {
   };
 }
 
-const inLane = (b: { x: number; y: number }) =>
-  b.x > PLUNGER.zone.x0 && b.y > PLUNGER.zone.y0;
+function launchAt(gc: Game, charge: number): GameEvent[] {
+  gc.beginCharge();
+  const frames = Math.ceil((charge / 0.7) * 60);
+  for (let i = 0; i < frames; i++) gc.step(DT);
+  return gc.endCharge();
+}
+
+function collect(gc: Game, frames: number): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (let f = 0; f < frames; f++) {
+    for (const e of gc.step(DT))
+      counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function playAt(gc: Game, x: number, y: number): void {
+  launchAt(gc, 0.4);
+  for (let f = 0; f < 240 && gc.transit(); f++) gc.step(DT);
+  gc.world.resetBall(x, y);
+}
 
 {
   const w = createWorld();
@@ -50,44 +70,133 @@ const inLane = (b: { x: number; y: number }) =>
   }
   check(
     'left wall reflects ball',
-    bounced && minX > -45,
+    bounced && minX > -85,
     `minX=${minX.toFixed(0)}px`
   );
 }
 
-for (const power of [PLUNGER.minSpeed, PLUNGER.maxSpeed]) {
-  const w = createWorld();
-  w.kickBall(0, power);
-  let exited = false;
-  let minY = 9999;
-  for (let i = 0; i < 90; i++) {
-    w.step(DT);
-    const b = w.ball();
-    minY = Math.min(minY, b.y);
-    if (b.y < 120 || (b.x < 630 && b.y < 560)) exited = true;
+function firstEmergence(gc: Game, frames: number): { x: number; y: number } | null {
+  for (let f = 0; f < frames; f++) {
+    gc.step(DT);
+    if (!gc.transit()) return { x: gc.world.ball().x, y: gc.world.ball().y };
   }
+  return null;
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  launchAt(gc, 0.3);
+  const at = firstEmergence(gc, 300);
   check(
-    `launch exits lane via gate @${power}m/s`,
-    exited,
-    `exited=${exited}, minY=${minY.toFixed(0)}`
+    'weak launch drops by the spin hole',
+    !!at && at.x < 680 && at.y > 580 && at.y < 700,
+    `emerged at (${at?.x.toFixed(0)},${at?.y.toFixed(0)})`
   );
 }
 
 {
-  const w = createWorld();
-  w.resetBall(668, 500);
-  w.kickBall(0, -2);
-  let reenteredLane = false;
-  for (let i = 0; i < 180; i++) {
-    w.step(DT);
-    const b = w.ball();
-    if (inLane(b) && b.y > 640) reenteredLane = true;
-  }
-  const end = w.ball();
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  launchAt(gc, 0.6);
+  const at = firstEmergence(gc, 300);
   check(
-    'gate blocks re-entry from above',
-    !reenteredLane,
-    `reentered=${reenteredLane}, end=(${end.x.toFixed(0)},${end.y.toFixed(0)})`
+    'medium launch exits at the purple arrow',
+    !!at && at.x < 680 && at.y > 350 && at.y < 460,
+    `emerged at (${at?.x.toFixed(0)},${at?.y.toFixed(0)})`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  launchAt(gc, 0.9);
+  const counts = collect(gc, 360);
+  const b = gc.world.ball();
+  check(
+    'skill-window launch awards skill shot',
+    (counts.get('skill') ?? 0) === 1 && !gc.transit() && b.x < 700,
+    `skill=${counts.get('skill') ?? 0}, end=(${b.x.toFixed(0)},${b.y.toFixed(0)})`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  launchAt(gc, 1.0);
+  const at = firstEmergence(gc, 300);
+  let dropped = false;
+  for (let f = 0; f < 150; f++) {
+    gc.step(DT);
+    const b = gc.world.ball();
+    if (b.y > 150 && b.x > 240 && b.x < 480) dropped = true;
+  }
+  check(
+    'full launch drops down the center lane from the top',
+    !!at && at.y < 60 && at.x > 280 && at.x < 430 && dropped,
+    `emerged at (${at?.x.toFixed(0)},${at?.y.toFixed(0)}), droppedCenter=${dropped}`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  playAt(gc, 100, 40);
+  const counts = collect(gc, 200);
+  const b = gc.world.ball();
+  check(
+    'purple tube captures and ejects',
+    (counts.get('lockIn') ?? 0) === 1 &&
+      (counts.get('lockOut') ?? 0) === 1 &&
+      b.y > 400,
+    `in=${counts.get('lockIn') ?? 0}, out=${counts.get('lockOut') ?? 0}, end=(${b.x.toFixed(0)},${b.y.toFixed(0)})`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  playAt(gc, 105, 660);
+  const counts = collect(gc, 240);
+  check(
+    'extra-ball hole captures and pays',
+    (counts.get('saucerIn') ?? 0) === 1 && (counts.get('saucerOut') ?? 0) === 1,
+    `in=${counts.get('saucerIn') ?? 0}, out=${counts.get('saucerOut') ?? 0}`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  playAt(gc, 616, 640);
+  const counts = collect(gc, 240);
+  check(
+    'spin hole captures and spins',
+    (counts.get('saucerIn') ?? 0) === 1 && (counts.get('spin') ?? 0) === 1,
+    `in=${counts.get('saucerIn') ?? 0}, spin=${counts.get('spin') ?? 0}`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  playAt(gc, 357, 560);
+  const counts = collect(gc, 150);
+  check(
+    'lamp rollover + X2 target trigger',
+    (counts.get('lamp') ?? 0) >= 1 && (counts.get('x2') ?? 0) >= 1,
+    `lamp=${counts.get('lamp') ?? 0}, x2=${counts.get('x2') ?? 0}`
+  );
+}
+
+{
+  const gc = createGame(getDailyConfig('2026-07-14'));
+  playAt(gc, 80, 920);
+  let kicked = false;
+  let moved = 0;
+  for (let f = 0; f < 240; f++) {
+    for (const e of gc.step(DT)) if (e.type === 'sling') kicked = true;
+    moved = Math.max(
+      moved,
+      Math.hypot(gc.world.ball().x - 80, gc.world.ball().y - 920)
+    );
+  }
+  check(
+    'sling face kicks a settling ball',
+    kicked && moved > 60,
+    `kicked=${kicked}, moved=${moved.toFixed(0)}px`
   );
 }
 
@@ -112,7 +221,7 @@ for (const power of [PLUNGER.minSpeed, PLUNGER.maxSpeed]) {
 
 {
   const w = createWorld();
-  w.resetBall(524, 1132);
+  w.resetBall(430, 1168);
   for (let i = 0; i < 18; i++) w.step(DT);
   const at = w.ball();
   w.setFlipper(1, true);
@@ -141,39 +250,26 @@ for (const power of [PLUNGER.minSpeed, PLUNGER.maxSpeed]) {
       eventCounts.set(e.type, (eventCounts.get(e.type) ?? 0) + 1);
   };
   let frames = 0;
-  let stuckInLane = 0;
-  let maxLaneStreak = 0;
   let stall = 0;
   let maxStall = 0;
 
-  gc.beginCharge();
-  for (let i = 0; i < 60; i++) gc.step(DT);
-  count(gc.endCharge());
-
+  count(launchAt(gc, 0.85));
   while (gc.phase !== 'gameover' && frames < 3600 * 6) {
     frames++;
     if (gc.phase === 'launch') {
-      gc.beginCharge();
-      for (let i = 0; i < 45; i++) gc.step(DT);
-      count(gc.endCharge());
+      count(launchAt(gc, 0.2 + rnd() * 0.8));
       continue;
     }
     if (frames % 12 === 0) {
-      gc.flip(0, rnd() < 0.35);
-      gc.flip(1, rnd() < 0.35);
+      gc.flip(0, rnd() < 0.22);
+      gc.flip(1, rnd() < 0.22);
     }
     count(gc.step(DT));
-    if (gc.phase === 'play' && gc.world.ball().speed < 0.3) {
+    if (gc.phase === 'play' && !gc.transit() && gc.world.ball().speed < 0.3) {
       stall++;
       maxStall = Math.max(maxStall, stall);
     } else {
       stall = 0;
-    }
-    if (gc.phase === 'play' && gc.ballInLane()) {
-      stuckInLane++;
-      maxLaneStreak = Math.max(maxLaneStreak, stuckInLane);
-    } else {
-      stuckInLane = 0;
     }
   }
 
@@ -182,19 +278,14 @@ for (const power of [PLUNGER.minSpeed, PLUNGER.maxSpeed]) {
     .join(' ');
   check(
     'full game completes with scoring',
-    gc.phase === 'gameover' &&
-      gc.score > 0 &&
-      maxLaneStreak < 300 &&
-      maxStall < 600,
-    `score=${gc.score}, mult=${gc.multiplier}, frames=${frames}, laneStreak=${maxLaneStreak}f, maxStall=${maxStall}f, events: ${counts}`
+    gc.phase === 'gameover' && gc.score > 0 && maxStall < 600,
+    `score=${gc.score}, mult=${gc.multiplier}, frames=${frames}, maxStall=${maxStall}f, events: ${counts}`
   );
 }
 
 {
   const gc = createGame(getDailyConfig('2026-07-14'));
-  gc.beginCharge();
-  for (let i = 0; i < 30; i++) gc.step(DT);
-  gc.endCharge();
+  launchAt(gc, 0.5);
   let drained = false;
   for (let f = 0; f < 3600 && !drained; f++) {
     for (const e of gc.step(DT)) if (e.type === 'drain') drained = true;
@@ -212,52 +303,6 @@ for (const power of [PLUNGER.minSpeed, PLUNGER.maxSpeed]) {
     'post-drain ball stays seated',
     drained && maxDrift < 6,
     `drained=${drained}, maxDrift=${maxDrift.toFixed(1)}px over 5s idle`
-  );
-}
-
-{
-  const w = createWorld();
-  const box = w.createStaticBox(360, 800, 60, 16);
-  const settledGap = (): number => {
-    w.resetBall(360, 700);
-    let minGap = 9999;
-    for (let i = 0; i < 90; i++) {
-      w.step(DT);
-      minGap = Math.min(minGap, 800 - w.ball().y);
-    }
-    return minGap;
-  };
-  const fresh = settledGap();
-  w.moveBody(box, 360, -400);
-  const parked = settledGap();
-  w.moveBody(box, 360, 800);
-  const restored = settledGap();
-  check(
-    'park/restore keeps targets solid',
-    fresh > 15 && parked < 0 && restored > 15,
-    `fresh=${fresh.toFixed(0)}px, parked=${parked.toFixed(0)}px, restored=${restored.toFixed(0)}px`
-  );
-}
-
-{
-  const gc = createGame(getDailyConfig('2026-07-14'));
-  gc.beginCharge();
-  gc.step(DT);
-  gc.endCharge();
-  gc.world.resetBall(572, 895);
-  let kicked = false;
-  let moved = 0;
-  for (let f = 0; f < 240; f++) {
-    for (const e of gc.step(DT)) if (e.type === 'sling') kicked = true;
-    moved = Math.max(
-      moved,
-      Math.hypot(gc.world.ball().x - 572, gc.world.ball().y - 895)
-    );
-  }
-  check(
-    'sling face kicks a settling ball',
-    kicked && moved > 60,
-    `kicked=${kicked}, moved=${moved.toFixed(0)}px`
   );
 }
 

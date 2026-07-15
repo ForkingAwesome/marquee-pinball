@@ -23,7 +23,7 @@ scheduler.post('/daily', async (c) => {
         await reddit.setUserFlair({
           subredditName,
           username: champ.username,
-          text: `👑 Marquee Champ · ${champ.score.toLocaleString('en-US')}`,
+          text: `Marquee Champ · ${champ.score.toLocaleString('en-US')}`,
         });
       }
     } catch (e) {

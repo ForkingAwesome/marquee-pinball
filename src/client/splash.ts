@@ -20,8 +20,8 @@ void (async () => {
   if (init.marquee) {
     const s = init.marquee.spotlight;
     const spot = s && s.kind === 'subreddit' ? ` · r/${s.value}` : '';
-    champLine.textContent = `👑 u/${init.marquee.username} · ${init.marquee.score.toLocaleString('en-US')}${spot}`;
+    champLine.textContent = `u/${init.marquee.username} holds it · ${init.marquee.score.toLocaleString('en-US')}${spot}`;
   } else {
-    champLine.textContent = '👑 marquee unclaimed — take it today';
+    champLine.textContent = 'marquee unclaimed — take it today';
   }
 })();

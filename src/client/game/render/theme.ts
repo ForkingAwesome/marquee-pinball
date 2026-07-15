@@ -13,12 +13,15 @@ export const ART_FILES = [
   { key: 'splash-card', ext: 'jpg' },
   { key: 'ball', ext: 'png' },
   { key: 'flipper', ext: 'png' },
-  { key: 'scoreboard', ext: 'png' },
   { key: 'spark-particle', ext: 'png' },
   { key: 'playfield', ext: 'png' },
-  { key: 'mascot', ext: 'png', sheet: { fw: 74, fh: 74 } },
+  { key: 'over-l', ext: 'png' },
+  { key: 'over-r', ext: 'png' },
   { key: 'nav-tiles', ext: 'png', sheet: { fw: 384, fh: 384 } },
   { key: 'navbar-pill', ext: 'png' },
+  { key: 'plunger-knob', ext: 'png' },
+  { key: 'rail', ext: 'png' },
+  { key: 'plunger-spring', ext: 'png' },
 ] as const;
 
 export const ICONS = [

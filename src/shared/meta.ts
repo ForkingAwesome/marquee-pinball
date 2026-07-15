@@ -44,7 +44,7 @@ export const MISSION_SETS: MissionSet[] = [
     rewardCoins: 200,
     missions: [
       m('s2-sling', 'slings_total', 20, 'Trigger 20 slingshots'),
-      m('s2-roll', 'rollovers_total', 9, 'Light 9 rollover lanes'),
+      m('s2-roll', 'rollovers_total', 9, 'Light 9 lamps'),
       m('s2-score', 'score_single', 20000, 'Score 20,000 in one game'),
     ],
   },
@@ -63,7 +63,7 @@ export const MISSION_SETS: MissionSet[] = [
     missions: [
       m('s4-brag', 'challenges_posted', 1, 'Post a challenge comment'),
       m('s4-score', 'score_single', 45000, 'Score 45,000 in one game'),
-      m('s4-roll', 'rollovers_total', 30, 'Light 30 rollover lanes'),
+      m('s4-roll', 'rollovers_total', 30, 'Light 30 lamps'),
     ],
   },
   {
@@ -89,7 +89,7 @@ export const MISSION_SETS: MissionSet[] = [
     rewardCoins: 500,
     missions: [
       m('s7-mult', 'mult_reached', 4, 'Reach a x4 multiplier'),
-      m('s7-roll', 'rollovers_total', 120, 'Light 120 rollover lanes'),
+      m('s7-roll', 'rollovers_total', 120, 'Light 120 lamps'),
       m('s7-games', 'games_played', 75, 'Play 75 games'),
     ],
   },

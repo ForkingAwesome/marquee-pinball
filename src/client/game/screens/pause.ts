@@ -2,6 +2,8 @@ import * as Phaser from 'phaser';
 import { GAME_W, GAME_H } from '../core/constants';
 import { missionSet, MAX_SET, type MissionKind } from '../../../shared/meta';
 import { box, hit, label } from '../components/ui';
+import { sfx } from '../audio/sfx';
+import { music } from '../audio/music';
 import type { PauseData } from '../../types';
 
 const MISSION_ICON: Record<MissionKind, string> = {
@@ -38,6 +40,37 @@ export const pauseScene = {
       stroke: ['#2e2450', 8],
     });
 
+    const toggles: {
+      icon: string;
+      x: number;
+      isOff: () => boolean;
+      flip: () => void;
+    }[] = [
+      {
+        icon: 'icon-sound',
+        x: PX + PANEL_W - 128,
+        isOff: () => sfx.muted,
+        flip: () => sfx.setMuted(!sfx.muted),
+      },
+      {
+        icon: 'icon-music',
+        x: PX + PANEL_W - 56,
+        isOff: () => !music.enabled,
+        flip: () => music.setEnabled(!music.enabled),
+      },
+    ];
+    for (const t of toggles) {
+      this.add.image(t.x, PY + 44, t.icon).setScale(0.16);
+      const slash = this.add.graphics();
+      slash.lineStyle(5, 0xe23b3b, 1);
+      slash.lineBetween(t.x - 16, PY + 28, t.x + 16, PY + 60);
+      slash.setVisible(t.isOff());
+      hit(this, t.x, PY + 44, 56, 56, () => {
+        t.flip();
+        slash.setVisible(t.isOff());
+      });
+    }
+
     const coins = opts.meta?.coins ?? 0;
     const setNo = opts.meta?.setNo ?? 1;
     this.add.image(PX + 46, PY + 168, 'icon-coin').setScale(0.13);
@@ -54,7 +87,7 @@ export const pauseScene = {
       this,
       GAME_W / 2,
       PY + 206,
-      `CLEAR ALL 3 MISSIONS → +${set.rewardCoins} COINS & BIGGER COIN BONUS`,
+      `Clear all three missions: +${set.rewardCoins} coins and a better coin rate`,
       16,
       { color: '#8a6d5c', origin: [0.5, 0] }
     );

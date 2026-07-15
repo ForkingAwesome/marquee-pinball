@@ -1,4 +1,4 @@
-import type { Bumper, Hole, Polyline, Rollover, Sling } from '../../types';
+import type { Bumper, Hole, MiniTarget, Polyline, Rollover, Sling } from '../../types';
 
 export const GAME_W = 720;
 export const GAME_H = 1280;
@@ -8,7 +8,7 @@ export const SCALE = 40;
 export const GRAVITY = 38;
 
 export const BALL = {
-  radiusPx: 13,
+  radiusPx: 16,
   density: 1.0,
   friction: 0.12,
   restitution: 0.1,
@@ -22,16 +22,17 @@ export const WALLS = {
 };
 
 export const FLIPPER = {
-  lengthPx: 89,
+  lengthPx: 115,
   radiusPx: 13,
   density: 20,
   friction: 0.6,
-  leftPivotPx: { x: 208, y: 1150 },
-  rightPivotPx: { x: 533, y: 1150 },
+  leftPivotPx: { x: 227, y: 1186 },
+  rightPivotPx: { x: 480, y: 1186 },
   restAngle: 0.585,
   raisedAngle: 0.5,
   flipSpeed: 28,
   returnSpeed: 12,
+  limitSag: 0.14,
   maxTorque: 220000,
   artButtR: 27,
   artTipPad: 32,
@@ -41,18 +42,50 @@ export const FLIPPER = {
 };
 
 export const PLUNGER = {
-  ballRestPx: { x: 678, y: 1117 },
-  floorTopY: 1130,
+  ballRestPx: { x: 698, y: 1228 },
+  floorTopY: 1246,
   chargePerSec: 0.7,
-  minSpeed: 46,
-  maxSpeed: 56,
-  zone: { x0: 645, y0: 1000 },
+  zone: { x0: 648, y0: 1080 },
+};
+
+export const LAUNCH = {
+  path: [
+    [698, 1229],
+    [692, 1094],
+    [711, 861],
+    [739, 612],
+    [773, 357],
+    [779, 121],
+    [748, 47],
+  ] as [number, number][],
+  speedPxPerSec: 1450,
+  weakMax: 0.45,
+  medMax: 0.75,
+  skillWindow: [0.85, 0.95] as [number, number],
+  weakExit: { x: 650, y: 640, vx: -3, vy: 0 },
+  medExit: { x: 645, y: 405, vx: -4, vy: -2 },
+  topDrop: { x: 355, y: -10, vx: 0, vy: -3 },
+  topRunMs: 340,
+  hideAboveY: 1030,
+  holdMs: 480,
+  tubeMs: 520,
+  spoutExit: { x: 648, y: 300 },
+  spoutEject: { vx: -6, vy: -5 },
+};
+
+export const TUBE = {
+  zone: { x1: 150, y1: 50 },
+  holdMs: 700,
+  lockHoldMs: 1600,
+  exit: { x: 66, y: 500 },
+  eject: { vx: 5, vy: -4 },
+  cooldownMs: 2500,
 };
 
 export const BUMPERS: Bumper[] = [
-  { x: 160, y: 276, r: 52 },
-  { x: 595, y: 264, r: 52 },
-  { x: 358, y: 479, r: 52 },
+  { x: 166, y: 287, r: 60 },
+  { x: 549, y: 285, r: 60 },
+  { x: 354, y: 449, r: 60 },
 ];
 export const BUMPER_KICK = 8;
 export const ELEMENT_COOLDOWN_MS = 120;
@@ -60,74 +93,64 @@ export const ELEMENT_COOLDOWN_MS = 120;
 export const SLINGS: Sling[] = [
   {
     pts: [
-      [44, 827],
-      [151, 939],
-      [46, 916],
+      [6, 887],
+      [112, 1012],
+      [110, 1048],
+      [-20, 1040],
     ],
     kick: { x: 6.5, y: 9.5 },
   },
   {
     pts: [
-      [624, 816],
-      [521, 970],
-      [642, 924],
-      [656, 828],
+      [674, 875],
+      [577, 987],
+      [580, 1024],
+      [668, 1046],
+      [700, 1046],
     ],
     kick: { x: -6.5, y: 9.5 },
   },
 ];
 
 export const ROLLOVERS: Rollover[] = [
-  { x: 161, y: 121, r: 24 },
-  { x: 342, y: 195, r: 24 },
-  { x: 616, y: 121, r: 24 },
+  { x: 298, y: 603, r: 22 },
+  { x: 357, y: 601, r: 22 },
+  { x: 416, y: 603, r: 22 },
 ];
 
-export const TARGETS = {
-  spots: [
-    { x: 286, y: 803 },
-    { x: 348, y: 803 },
-    { x: 411, y: 803 },
-  ],
-  wPx: 40,
-  hPx: 16,
-  hitR: 30,
-  value: 400,
-  bankBonus: 2500,
-  resetMs: 900,
-};
+export const MINI_TARGETS: MiniTarget[] = [
+  { x: 285, y: 850, kind: 'bonus' },
+  { x: 353, y: 849, kind: 'x2' },
+  { x: 423, y: 849, kind: 'mystery' },
+];
+export const MINI_HIT_R = 30;
+export const MINI_COOLDOWN_MS = 900;
 
 export const HOLES: Hole[] = [
-  { x: 72, y: 88, r: 30, value: 1500, eject: { vx: 9, vy: -3 } },
-  { x: 349, y: 970, r: 21, value: 1000, eject: { vx: 9, vy: 21 } },
-  { x: 350, y: 1030, r: 21, value: 1500, eject: { vx: -9, vy: 22 } },
-  { x: 350, y: 1094, r: 21, value: 2500, eject: { vx: 7, vy: 24 } },
+  { x: 69, y: 174, r: 26, value: 1000, eject: { vx: 6, vy: -3 } },
+  { x: 621, y: 174, r: 26, value: 1000, eject: { vx: -6, vy: -3 } },
+  { x: 105, y: 701, r: 26, value: 1500, eject: { vx: 6, vy: -3 } },
+  { x: 616, y: 676, r: 26, value: 0, eject: { vx: -6, vy: 2 } },
 ];
-export const HOLE_EXITS = [0];
+export const EXTRA_HOLE = 2;
+export const SPIN_HOLE = 3;
 export const HOLE_HOLD_MS = 520;
-export const HOLE_TRAVEL_MS = 380;
 export const HOLE_COOLDOWN_MS = 4000;
-export const HOLE_CAPTURE_MAX_SPEED = 14;
+export const HOLE_CAPTURE_MAX_SPEED = 20;
 
-export const SPINNER = {
-  x: 359,
-  y: 240,
-  r: 34,
-  valuePerSpin: 40,
-};
+export const GUIDE_RAILS: { from: [number, number]; to: [number, number] }[] =
+  [
+    { from: [44, 1052], to: [172, 1164] },
+    { from: [663, 1052], to: [535, 1164] },
+  ];
 
-export const ORBIT = {
-  x: 620,
-  y: 60,
-  r: 45,
-  minSpeed: 14,
-  value: 750,
-  cooldownMs: 900,
-};
-
-export const POSTS: { x: number; y: number; r: number }[] = [
-  { x: 151, y: 939, r: 15 },
-  { x: 521, y: 970, r: 15 },
+export const POSTS: { x: number; y: number; r: number; rubber?: boolean }[] = [
+  { x: 116, y: 1046, r: 15, rubber: true },
+  { x: 578, y: 1022, r: 15, rubber: true },
+  { x: 58, y: 861, r: 12, rubber: true },
+  { x: 179, y: 546, r: 12 },
+  { x: 609, y: 451, r: 13 },
+  { x: 619, y: 865, r: 13 },
 ];
 
 function shoelace(pts: [number, number][]): number {
@@ -155,32 +178,15 @@ function obstacle(pts: [number, number][]): Polyline {
   return { pts: shoelace(p) < 0 ? p : [...p].reverse(), loop: true };
 }
 
-function arcPts(
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  a0: number,
-  a1: number,
-  n: number
-): [number, number][] {
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = a0 + ((a1 - a0) * i) / n;
-    pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
-  }
-  return pts;
-}
-
 function bandFrom(path: [number, number][], half = 6): Polyline {
   const left: [number, number][] = [];
   const right: [number, number][] = [];
   for (let i = 0; i < path.length; i++) {
     const [x, y] = path[i]!;
     const [px, py] = path[Math.max(0, i - 1)]!;
-    const [nx2, ny2] = path[Math.min(path.length - 1, i + 1)]!;
-    const dx = nx2 - px;
-    const dy = ny2 - py;
+    const [nx, ny] = path[Math.min(path.length - 1, i + 1)]!;
+    const dx = nx - px;
+    const dy = ny - py;
     const len = Math.hypot(dx, dy) || 1;
     const ox = (-dy / len) * half;
     const oy = (dx / len) * half;
@@ -190,84 +196,82 @@ function bandFrom(path: [number, number][], half = 6): Polyline {
   return obstacle([...left, ...right.reverse()]);
 }
 
-export const RAIL_PATHS: Record<
-  string,
-  { pts: [number, number][]; half: number }
-> = {
-  shooter: {
-    half: 7,
-    pts: [
-      [742, 180],
-      [732, 235],
-      [705, 380],
-      [685, 524],
-      [650, 780],
-      [636, 1018],
-      [622, 1207],
-    ],
-  },
-  arch: {
-    half: 8,
-    pts: arcPts(359, 30, 110, 122, Math.PI * 0.08, Math.PI * 0.92, 10),
-  },
-  colU: {
-    half: 6,
-    pts: [
-      [314, 919],
-      [314, 862],
-      [338, 850],
-      [380, 850],
-      [402, 862],
-      [402, 919],
-    ],
-  },
-};
-
 export function buildWalls(): Polyline[] {
   const outer = enclosure([
-    [45, 1500],
-    [45, 1244],
-    [29, 1018],
-    [-6, 697],
-    [-40, 450],
-    ...arcPts(115, 450, 155, 450, Math.PI, Math.PI * 1.5, 14),
-    [640, 0],
-    ...arcPts(640, 235, 165, 235, Math.PI * 1.5, Math.PI * 2, 14),
-    [767, 612],
-    [729, 940],
-    [697, 1244],
-    [700, 1500],
+    [17, 1500],
+    [17, 1292],
+    [10, 1170],
+    [-1, 1018],
+    [-18, 861],
+    [-38, 697],
+    [-60, 524],
+    [-89, 337],
+    [-97, 180],
+    [-70, 20],
+    [-40, -20],
+    [640, -20],
+    [664, 157],
+    [684, 256],
+    [747, 307],
+    [766, 357],
+    [743, 524],
+    [721, 697],
+    [695, 901],
+    [679, 1026],
+    [653, 1296],
+    [653, 1500],
   ]);
 
-  const leftGuide = obstacle([
-    [29, 975],
-    [200, 1135],
-    [29, 1135],
-  ]);
-  const rightGuide = obstacle([
-    [541, 1135],
-    [640, PLUNGER.floorTopY],
-    [697, PLUNGER.floorTopY],
-    [697, 1290],
-  ]);
-
-  const shooterRail = bandFrom(
-    RAIL_PATHS.shooter!.pts,
-    RAIL_PATHS.shooter!.half
+  const tube = bandFrom(
+    [
+      [113, -20],
+      [82, 121],
+      [73, 235],
+      [77, 337],
+      [78, 405],
+      [48, 474],
+      [-70, 510],
+    ],
+    6
   );
 
-  const colU = bandFrom(RAIL_PATHS.colU!.pts, RAIL_PATHS.colU!.half);
-  const wiggle = obstacle([
-    [-35, 530],
-    [15, 564],
-    [53, 603],
-    [66, 637],
-    [34, 680],
-    [19, 714],
-    [60, 747],
-    [88, 776],
-    [-12, 750],
+  const arc = bandFrom(
+    [
+      [747, 307],
+      [609, 451],
+      [682, 507],
+      [711, 688],
+      [690, 780],
+      [619, 864],
+    ],
+    7
+  );
+
+  const legL = obstacle([
+    [189, -20],
+    [234, -20],
+    [242, 143],
+    [200, 143],
   ]);
+  const legR = obstacle([
+    [485, -20],
+    [529, -20],
+    [518, 143],
+    [477, 143],
+  ]);
+
+  const seat = obstacle([
+    [672, 1180],
+    [676, PLUNGER.floorTopY],
+    [722, PLUNGER.floorTopY],
+    [726, 1180],
+    [738, 1180],
+    [738, 1310],
+    [660, 1310],
+    [660, 1180],
+  ]);
+
+  const guides = GUIDE_RAILS.map((r) => bandFrom([r.from, r.to], 5));
 
   const slings = SLINGS.map((s) => obstacle(s.pts));
 
@@ -280,20 +284,6 @@ export function buildWalls(): Polyline[] {
     return obstacle(pts);
   });
 
-  const archBand = bandFrom(RAIL_PATHS.arch!.pts, RAIL_PATHS.arch!.half);
-  const archLegL = obstacle([
-    [228, 20],
-    [244, 20],
-    [244, 109],
-    [228, 109],
-  ]);
-  const archLegR = obstacle([
-    [474, 20],
-    [491, 20],
-    [491, 109],
-    [474, 109],
-  ]);
-
   const postPads = POSTS.map((p) => {
     const pts: [number, number][] = [];
     for (let i = 0; i < 10; i++) {
@@ -303,55 +293,38 @@ export function buildWalls(): Polyline[] {
     return obstacle(pts);
   });
 
-  const gate: Polyline = {
-    loop: false,
-    oneSided: true,
-    pts: [
-      [789, 130],
-      [770, 150],
-      [752, 168],
-      [742, 180],
-    ],
-  };
-
   outer.friction = 0.05;
-  shooterRail.friction = 0.05;
-  gate.friction = 0.05;
+  tube.friction = 0.03;
+  tube.restitution = 0.15;
+  arc.friction = 0.03;
+  arc.restitution = 0.2;
+  legL.restitution = 0.2;
+  legR.restitution = 0.2;
+  guides.forEach((g) => (g.friction = 0.05));
   slings.forEach((sl) => (sl.restitution = 0.3));
-  postPads.forEach((pp) => (pp.restitution = 0.75));
-  wiggle.restitution = 0.5;
-  colU.restitution = 0.35;
-  archBand.restitution = 0.2;
-  archLegL.restitution = 0.2;
-  archLegR.restitution = 0.2;
+  postPads.forEach((pp, i) => (pp.restitution = POSTS[i]!.rubber ? 0.75 : 0.4));
 
   outer.role = 'outer';
-  leftGuide.role = 'guideL';
-  rightGuide.role = 'guideR';
-  shooterRail.role = 'shooter';
-  slings.forEach((s, i) => (s.role = `sling${i}`));
+  tube.role = 'tube';
+  arc.role = 'arc';
+  legL.role = 'legL';
+  legR.role = 'legR';
+  seat.role = 'seat';
+  guides.forEach((g, i) => (g.role = `guide${i}`));
+  slings.forEach((sl, i) => (sl.role = `sling${i}`));
   bumperPads.forEach((b, i) => (b.role = `bumperPad${i}`));
-  archBand.role = 'arch';
-  archLegL.role = 'archLegL';
-  archLegR.role = 'archLegR';
-  colU.role = 'colU';
-  wiggle.role = 'wiggle';
   postPads.forEach((p, i) => (p.role = `post${i}`));
-  gate.role = 'gate';
 
   return [
     outer,
-    leftGuide,
-    rightGuide,
-    shooterRail,
+    tube,
+    arc,
+    legL,
+    legR,
+    seat,
+    ...guides,
     ...slings,
     ...bumperPads,
-    archBand,
-    archLegL,
-    archLegR,
-    colU,
-    wiggle,
     ...postPads,
-    gate,
   ];
 }
