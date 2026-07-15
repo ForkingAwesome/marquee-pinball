@@ -1,14 +1,10 @@
-// Meta progression: persistent mission chains, coins, unlockables.
-// Shared so the server computes progress/rewards authoritatively and the
-// client renders the same catalog.
-
 export type MissionKind =
-  | 'bumpers_total' // lifetime bumper hits
+  | 'bumpers_total'
   | 'slings_total'
   | 'rollovers_total'
-  | 'score_single' // score X in one game
+  | 'score_single'
   | 'games_played'
-  | 'mult_reached' // reach in-game multiplier X once
+  | 'mult_reached'
   | 'challenges_posted';
 
 export type MissionDef = {
@@ -24,13 +20,15 @@ export type MissionSet = {
   rewardCoins: number;
 };
 
-function m(id: string, kind: MissionKind, target: number, label: string): MissionDef {
+function m(
+  id: string,
+  kind: MissionKind,
+  target: number,
+  label: string
+): MissionDef {
   return { id, kind, target, label };
 }
 
-// Escalating chains, Subway-Surfers style. Clearing a set pays coins and
-// raises the permanent COIN multiplier (never leaderboard score — the daily
-// board stays fair for new players).
 export const MISSION_SETS: MissionSet[] = [
   {
     setNo: 1,
@@ -113,36 +111,68 @@ export function missionSet(setNo: number): MissionSet {
 
 export const MAX_SET = MISSION_SETS.length;
 
-// Coin earnings: base from score, scaled by the permanent coin multiplier.
 export function coinMultiplier(setNo: number): number {
-  return 1 + Math.min(setNo - 1, MAX_SET) * 0.25; // 1.0 → 2.75
+  return 1 + Math.min(setNo - 1, MAX_SET) * 0.25;
 }
 
 export function coinsForGame(score: number, setNo: number): number {
   return Math.floor((score / 800) * coinMultiplier(setNo));
 }
 
-// ---- Unlockables ----
-
 export type SkinDef = {
   id: string;
   name: string;
   price: number;
   kind: 'palette' | 'ball';
-  paletteIndex?: number; // for palette skins: force this table palette
-  ballTint?: number; // for ball skins: trail/tint color
+  paletteIndex?: number;
+  ballTint?: number;
 };
 
 export const SKINS: SkinDef[] = [
-  { id: 'ball-ember', name: 'Ember Ball', price: 300, kind: 'ball', ballTint: 0xff6b35 },
-  { id: 'ball-acid', name: 'Acid Ball', price: 300, kind: 'ball', ballTint: 0xa3e635 },
-  { id: 'ball-gold', name: 'Gold Ball', price: 800, kind: 'ball', ballTint: 0xffd319 },
-  { id: 'pal-synthwave', name: 'Synthwave Cab', price: 500, kind: 'palette', paletteIndex: 0 },
-  { id: 'pal-lagoon', name: 'Lagoon Cab', price: 500, kind: 'palette', paletteIndex: 2 },
-  { id: 'pal-arctic', name: 'Arctic Cab', price: 500, kind: 'palette', paletteIndex: 5 },
+  {
+    id: 'ball-ember',
+    name: 'Ember Ball',
+    price: 300,
+    kind: 'ball',
+    ballTint: 0xff6b35,
+  },
+  {
+    id: 'ball-acid',
+    name: 'Acid Ball',
+    price: 300,
+    kind: 'ball',
+    ballTint: 0xa3e635,
+  },
+  {
+    id: 'ball-gold',
+    name: 'Gold Ball',
+    price: 800,
+    kind: 'ball',
+    ballTint: 0xffd319,
+  },
+  {
+    id: 'pal-synthwave',
+    name: 'Synthwave Cab',
+    price: 500,
+    kind: 'palette',
+    paletteIndex: 0,
+  },
+  {
+    id: 'pal-lagoon',
+    name: 'Lagoon Cab',
+    price: 500,
+    kind: 'palette',
+    paletteIndex: 2,
+  },
+  {
+    id: 'pal-arctic',
+    name: 'Arctic Cab',
+    price: 500,
+    kind: 'palette',
+    paletteIndex: 5,
+  },
 ];
 
-// Free-play tables: alternate layouts, no daily leaderboard, pure practice/fun.
 export type FreeTableDef = {
   id: string;
   name: string;
@@ -177,9 +207,9 @@ export const FREE_TABLES: FreeTableDef[] = [
 
 export type MetaState = {
   coins: number;
-  setNo: number; // current mission set (1-based)
-  progress: Record<string, number>; // missionId → progress
-  unlocks: string[]; // skin/table ids
+  setNo: number;
+  progress: Record<string, number>;
+  unlocks: string[];
   coinMult: number;
   totals: {
     bumpers: number;
@@ -197,5 +227,12 @@ export const EMPTY_META: MetaState = {
   progress: {},
   unlocks: ['ft-classic', 'map-boardwalk'],
   coinMult: 1,
-  totals: { bumpers: 0, slings: 0, rollovers: 0, games: 0, brags: 0, bestMult: 1 },
+  totals: {
+    bumpers: 0,
+    slings: 0,
+    rollovers: 0,
+    games: 0,
+    brags: 0,
+    bestMult: 1,
+  },
 };

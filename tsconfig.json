@@ -1,9 +1,28 @@
 {
-  "files": [],
-  "references": [
-    { "path": "./tools/tsconfig.client.json" },
-    { "path": "./tools/tsconfig.server.json" },
-    { "path": "./tools/tsconfig.shared.json" },
-    { "path": "./tools/tsconfig.vite.json" }
-  ]
+  "$schema": "https://json.schemastore.org/tsconfig.json",
+  "compilerOptions": {
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "customConditions": ["browser"],
+    "types": ["node"],
+    "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["DOM", "ES2023", "esnext.disposable"]
+  },
+  "include": ["src/client", "src/shared", "tools", "vite.config.ts", "vite.local.ts"]
 }

@@ -1,13 +1,12 @@
 import * as Phaser from 'phaser';
-import { AUTO, Game } from 'phaser';
-import { TableScene } from './game/TableScene';
-import { LoadingScene } from './game/LoadingScene';
-import { HomeScene } from './game/HomeScene';
-import { PauseScene } from './game/PauseScene';
-import { GAME_W, GAME_H } from './game/constants';
+import { tableScene } from './game/screens/table';
+import { loadingScene } from './game/screens/loading';
+import { homeScene } from './game/screens/home';
+import { pauseScene } from './game/screens/pause';
+import { GAME_W, GAME_H } from './game/core/constants';
 
 const config: Phaser.Types.Core.GameConfig = {
-  type: AUTO,
+  type: Phaser.AUTO,
   parent: 'game-container',
   backgroundColor: '#0a0a14',
   scale: {
@@ -16,17 +15,13 @@ const config: Phaser.Types.Core.GameConfig = {
     width: GAME_W,
     height: GAME_H,
   },
-  scene: [LoadingScene, HomeScene, TableScene, PauseScene],
+  scene: [loadingScene, homeScene, tableScene, pauseScene],
 };
 
 document.addEventListener('DOMContentLoaded', () => {
   void (async () => {
-    try {
-      await document.fonts.load('16px LilitaOne');
-      await document.fonts.ready;
-    } catch {
-      // font is cosmetic — never block the game on it
-    }
-    new Game(config);
+    await document.fonts.load('16px LilitaOne');
+    await document.fonts.ready;
+    new Phaser.Game(config);
   })();
 });

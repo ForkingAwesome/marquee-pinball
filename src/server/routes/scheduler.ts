@@ -6,8 +6,6 @@ import { createDailyPost } from '../core/post';
 
 export const scheduler = new Hono();
 
-// Runs daily just after UTC midnight: crown yesterday's champion on today's
-// marquee, then publish today's table post.
 scheduler.post('/daily', async (c) => {
   const now = new Date();
   const todayKey = utcDateKey(now);
@@ -18,7 +16,6 @@ scheduler.post('/daily', async (c) => {
 
   const champ = await crownYesterday(yesterdayKey, todayKey);
 
-  // Best-effort champion flair — never block the daily post on it.
   if (champ) {
     try {
       const { subredditName } = context;

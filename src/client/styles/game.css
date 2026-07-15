@@ -1,0 +1,15 @@
+@font-face {
+  font-family: 'LilitaOne';
+  src: url('/fonts/lilitaone-regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+body {
+  margin: 0;
+  background-color: #3a2b20;
+}
+
+#game-container {
+  height: 100vh;
+  overflow: hidden;
+}

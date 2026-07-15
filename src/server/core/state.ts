@@ -1,6 +1,10 @@
 import { redis } from '@devvit/web/server';
-import type { LeaderEntry, MarqueeInfo, Spotlight } from '../../shared/api';
-import type { GameStats } from '../../shared/api';
+import type {
+  GameStats,
+  LeaderEntry,
+  MarqueeInfo,
+  Spotlight,
+} from '../../shared/api';
 import {
   EMPTY_META,
   MAX_SET,
@@ -8,10 +12,11 @@ import {
   coinsForGame,
   missionSet,
   type MetaState,
+  type MissionDef,
 } from '../../shared/meta';
 
 const DAY_S = 86_400;
-const USER_TTL_S = 30 * DAY_S; // deletion-compliance: user data self-expires
+const USER_TTL_S = 30 * DAY_S;
 const BOARD_TTL_S = 45 * DAY_S;
 
 export const keys = {
@@ -21,7 +26,17 @@ export const keys = {
   marquee: (dateKey: string) => `marquee:${dateKey}`,
   spotlight: (userId: string) => `spot:${userId}`,
   postMade: (dateKey: string) => `postmade:${dateKey}`,
+  meta: (userId: string) => `meta:${userId}`,
 };
+
+function parseJson<T>(raw: string | undefined): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
 
 export async function recordScore(
   dateKey: string,
@@ -46,63 +61,66 @@ export async function recordScore(
   return { best };
 }
 
-export async function getRank(dateKey: string, userId: string): Promise<number | null> {
+export async function getRank(
+  dateKey: string,
+  userId: string
+): Promise<number | null> {
   const rank = await redis.zRank(keys.board(dateKey), userId);
   if (rank === undefined) return null;
   const total = await redis.zCard(keys.board(dateKey));
-  return total - rank; // zRank is ascending; convert to 1-based descending
+  return total - rank;
 }
 
-export async function getBest(dateKey: string, userId: string): Promise<number | null> {
+export async function getBest(
+  dateKey: string,
+  userId: string
+): Promise<number | null> {
   const s = await redis.zScore(keys.board(dateKey), userId);
   return s ?? null;
 }
 
-export async function topEntries(dateKey: string, n: number): Promise<LeaderEntry[]> {
+export async function topEntries(
+  dateKey: string,
+  n: number
+): Promise<LeaderEntry[]> {
   const rows = await redis.zRange(keys.board(dateKey), 0, n - 1, {
     by: 'rank',
     reverse: true,
   });
-  const out: LeaderEntry[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!;
-    const username = (await redis.get(keys.uname(row.member))) ?? 'anonymous';
-    out.push({ username, score: row.score, rank: i + 1 });
-  }
-  return out;
+  const names = await Promise.all(
+    rows.map((row) => redis.get(keys.uname(row.member)))
+  );
+  return rows.map((row, i) => ({
+    username: names[i] ?? 'anonymous',
+    score: row.score,
+    rank: i + 1,
+  }));
 }
 
 export async function getMarquee(dateKey: string): Promise<MarqueeInfo | null> {
-  const raw = await redis.get(keys.marquee(dateKey));
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as MarqueeInfo;
-  } catch {
-    return null;
-  }
+  return parseJson<MarqueeInfo>(await redis.get(keys.marquee(dateKey)));
 }
 
-export async function setMarquee(dateKey: string, info: MarqueeInfo): Promise<void> {
+export async function setMarquee(
+  dateKey: string,
+  info: MarqueeInfo
+): Promise<void> {
   await redis.set(keys.marquee(dateKey), JSON.stringify(info));
   await redis.expire(keys.marquee(dateKey), BOARD_TTL_S);
 }
 
 export async function getSpotlight(userId: string): Promise<Spotlight | null> {
-  const raw = await redis.get(keys.spotlight(userId));
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as Spotlight;
-  } catch {
-    return null;
-  }
+  return parseJson<Spotlight>(await redis.get(keys.spotlight(userId)));
 }
 
-export async function setSpotlight(userId: string, s: Spotlight): Promise<void> {
+export async function setSpotlight(
+  userId: string,
+  s: Spotlight
+): Promise<void> {
   await redis.set(keys.spotlight(userId), JSON.stringify(s));
   await redis.expire(keys.spotlight(userId), BOARD_TTL_S);
 }
 
-// Compute yesterday's champion and install them on today's marquee.
 export async function crownYesterday(
   yesterdayKey: string,
   todayKey: string
@@ -128,22 +146,16 @@ export async function crownYesterday(
   return info;
 }
 
-const metaKey = (userId: string) => `meta:${userId}`;
-const META_TTL_S = 30 * 86_400;
-
 export async function getMeta(userId: string): Promise<MetaState> {
-  const raw = await redis.get(metaKey(userId));
-  if (!raw) return structuredClone(EMPTY_META);
-  try {
-    return { ...structuredClone(EMPTY_META), ...(JSON.parse(raw) as Partial<MetaState>) };
-  } catch {
-    return structuredClone(EMPTY_META);
-  }
+  const saved = parseJson<Partial<MetaState>>(
+    await redis.get(keys.meta(userId))
+  );
+  return { ...structuredClone(EMPTY_META), ...saved };
 }
 
 export async function saveMeta(userId: string, meta: MetaState): Promise<void> {
-  await redis.set(metaKey(userId), JSON.stringify(meta));
-  await redis.expire(metaKey(userId), META_TTL_S);
+  await redis.set(keys.meta(userId), JSON.stringify(meta));
+  await redis.expire(keys.meta(userId), USER_TTL_S);
 }
 
 export type GameEndOutcome = {
@@ -153,7 +165,6 @@ export type GameEndOutcome = {
   setCompleted: boolean;
 };
 
-// Server-authoritative mission progress from a validated game result.
 export function applyGameToMeta(
   meta: MetaState,
   score: number,
@@ -167,29 +178,31 @@ export function applyGameToMeta(
   t.games += 1;
   t.bestMult = Math.max(t.bestMult, Math.floor(reachedMult));
 
+  const missionValue = (def: MissionDef): number => {
+    switch (def.kind) {
+      case 'bumpers_total':
+        return t.bumpers;
+      case 'slings_total':
+        return t.slings;
+      case 'rollovers_total':
+        return t.rollovers;
+      case 'games_played':
+        return t.games;
+      case 'score_single':
+        return Math.max(meta.progress[def.id] ?? 0, score);
+      case 'mult_reached':
+        return t.bestMult;
+      case 'challenges_posted':
+        return t.brags;
+    }
+  };
+
   const completed: string[] = [];
   let setCompleted = false;
 
   const set = missionSet(meta.setNo);
   for (const def of set.missions) {
-    const current = (() => {
-      switch (def.kind) {
-        case 'bumpers_total':
-          return t.bumpers;
-        case 'slings_total':
-          return t.slings;
-        case 'rollovers_total':
-          return t.rollovers;
-        case 'games_played':
-          return t.games;
-        case 'score_single':
-          return Math.max(meta.progress[def.id] ?? 0, score);
-        case 'mult_reached':
-          return t.bestMult;
-        case 'challenges_posted':
-          return t.brags;
-      }
-    })();
+    const current = missionValue(def);
     const before = meta.progress[def.id] ?? 0;
     const now = Math.min(def.target, current);
     meta.progress[def.id] = now;
@@ -205,7 +218,12 @@ export function applyGameToMeta(
   }
   meta.coins += coins;
 
-  return { meta, coinsEarned: coins, missionsCompleted: completed, setCompleted };
+  return {
+    meta,
+    coinsEarned: coins,
+    missionsCompleted: completed,
+    setCompleted,
+  };
 }
 
 export function recordBrag(meta: MetaState): MetaState {

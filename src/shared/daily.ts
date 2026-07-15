@@ -1,6 +1,3 @@
-// Daily table config — shared by client and server so both derive the exact
-// same table from the same UTC date key. No Math.random anywhere.
-
 export type Gimmick = {
   id: 'classic' | 'turbo' | 'feather' | 'power' | 'bouncy';
   name: string;
@@ -54,8 +51,8 @@ const GIMMICKS: Gimmick[] = [
 ];
 
 export type DailyConfig = {
-  key: string; // UTC YYYY-MM-DD
-  tableNo: number; // numbered daily table
+  key: string;
+  tableNo: number;
   gimmick: Gimmick;
   bumperValue: number;
   paletteIndex: number;
@@ -65,7 +62,6 @@ export function utcDateKey(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-// FNV-1a — stable tiny string hash.
 export function hashSeed(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -86,7 +82,7 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-const EPOCH_UTC = Date.UTC(2026, 5, 17); // hackathon kickoff = Table #1
+const EPOCH_UTC = Date.UTC(2026, 5, 17);
 
 export function getDailyConfig(key: string): DailyConfig {
   const rnd = mulberry32(hashSeed(`marquee:${key}`));
@@ -97,7 +93,7 @@ export function getDailyConfig(key: string): DailyConfig {
   );
   const tableNo = Math.max(1, Math.round((dayMs - EPOCH_UTC) / 86_400_000) + 1);
   const gimmick = GIMMICKS[Math.floor(rnd() * GIMMICKS.length)]!;
-  const bumperValue = 100 + Math.floor(rnd() * 4) * 25; // 100..175
+  const bumperValue = 100 + Math.floor(rnd() * 4) * 25;
   const paletteIndex = Math.floor(rnd() * 6);
   return { key, tableNo, gimmick, bumperValue, paletteIndex };
 }

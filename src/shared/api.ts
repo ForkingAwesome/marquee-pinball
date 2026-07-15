@@ -1,6 +1,8 @@
+import type { MetaState } from './meta';
+
 export type Spotlight = {
   kind: 'subreddit' | 'none';
-  value: string; // subreddit name without r/ prefix
+  value: string;
 };
 
 export type MarqueeInfo = {
@@ -24,13 +26,13 @@ export type GameStats = {
 
 export type InitResponse = {
   type: 'init';
-  dateKey: string; // authoritative UTC date — client derives table config from it
+  dateKey: string;
   username: string | null;
   loggedIn: boolean;
   marquee: MarqueeInfo | null;
   top: LeaderEntry[];
   myBest: number | null;
-  myRank: number | null; // 1-based
+  myRank: number | null;
 };
 
 export type ScoreRequest = {
@@ -53,8 +55,6 @@ export type ScoreResponse = {
   missionsCompleted?: string[];
   setCompleted?: boolean;
 };
-
-import type { MetaState } from './meta';
 
 export type SpotlightRequest = Spotlight;
 

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { context, realtime, reddit, redis } from '@devvit/web/server';
 import type {
   ErrorResponse,
@@ -32,12 +32,23 @@ import { MAPS } from '../../shared/maps';
 
 export const api = new Hono();
 
+async function readBody<T>(c: Context): Promise<T | null> {
+  try {
+    return (await c.req.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 api.get('/init', async (c) => {
   const dateKey = utcDateKey(new Date());
   const { userId } = context;
   const username = await reddit.getCurrentUsername();
 
-  const [marquee, top] = await Promise.all([getMarquee(dateKey), topEntries(dateKey, 10)]);
+  const [marquee, top] = await Promise.all([
+    getMarquee(dateKey),
+    topEntries(dateKey, 10),
+  ]);
   const myBest = userId ? await getBest(dateKey, userId) : null;
   const myRank = userId ? await getRank(dateKey, userId) : null;
 
@@ -57,14 +68,18 @@ api.post('/score', async (c) => {
   const dateKey = utcDateKey(new Date());
   const { userId } = context;
   if (!userId) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Log in to post scores' }, 401);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Log in to post scores' },
+      401
+    );
   }
 
-  let body: ScoreRequest;
-  try {
-    body = (await c.req.json()) as ScoreRequest;
-  } catch {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Bad request' }, 400);
+  const body = await readBody<ScoreRequest>(c);
+  if (!body) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Bad request' },
+      400
+    );
   }
 
   const score = Math.floor(Number(body.score));
@@ -94,14 +109,25 @@ api.post('/score', async (c) => {
     ? { best: score }
     : await recordScore(dateKey, userId, username, score);
 
-  // Meta progression: server-computed from the validated result.
   const durationS = durationMs / 1000;
   const cappedStats = {
-    bumpers: Math.min(Math.floor(Number(body.stats?.bumpers ?? 0)), Math.ceil(durationS * 4)),
-    slings: Math.min(Math.floor(Number(body.stats?.slings ?? 0)), Math.ceil(durationS * 3)),
-    rollovers: Math.min(Math.floor(Number(body.stats?.rollovers ?? 0)), Math.ceil(durationS * 2)),
+    bumpers: Math.min(
+      Math.floor(Number(body.stats?.bumpers ?? 0)),
+      Math.ceil(durationS * 4)
+    ),
+    slings: Math.min(
+      Math.floor(Number(body.stats?.slings ?? 0)),
+      Math.ceil(durationS * 3)
+    ),
+    rollovers: Math.min(
+      Math.floor(Number(body.stats?.rollovers ?? 0)),
+      Math.ceil(durationS * 2)
+    ),
   };
-  const reachedMult = Math.min(5, Math.max(1, Math.floor(Number(body.reachedMult ?? 1))));
+  const reachedMult = Math.min(
+    5,
+    Math.max(1, Math.floor(Number(body.reachedMult ?? 1)))
+  );
   const metaBefore = await getMeta(userId);
   const outcome = applyGameToMeta(metaBefore, score, cappedStats, reachedMult);
   await saveMeta(userId, outcome.meta);
@@ -111,7 +137,6 @@ api.post('/score', async (c) => {
     getMarquee(dateKey),
   ]);
 
-  // Live ticker: everyone playing right now sees the score land (daily only).
   if (!isFree) {
     try {
       const msg: TickerMsg = { t2: userId, username, score, rank };
@@ -144,27 +169,37 @@ api.get('/meta', async (c) => {
 api.post('/unlock', async (c) => {
   const { userId } = context;
   if (!userId) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Log in first' }, 401);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Log in first' },
+      401
+    );
   }
-  let body: { itemId?: string };
-  try {
-    body = (await c.req.json()) as { itemId?: string };
-  } catch {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Bad request' }, 400);
+  const body = await readBody<{ itemId?: string }>(c);
+  if (!body) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Bad request' },
+      400
+    );
   }
   const item =
     SKINS.find((x) => x.id === body.itemId) ??
     MAPS.find((x) => x.id === body.itemId) ??
     FREE_TABLES.find((x) => x.id === body.itemId);
   if (!item) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Unknown item' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Unknown item' },
+      400
+    );
   }
   const meta = await getMeta(userId);
   if (meta.unlocks.includes(item.id)) {
-    return c.json({ meta }); // already owned — idempotent
+    return c.json({ meta });
   }
   if (meta.coins < item.price) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Not enough coins' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Not enough coins' },
+      400
+    );
   }
   meta.coins -= item.price;
   meta.unlocks.push(item.id);
@@ -176,22 +211,29 @@ api.post('/spotlight', async (c) => {
   const dateKey = utcDateKey(new Date());
   const { userId } = context;
   if (!userId) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Log in first' }, 401);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Log in first' },
+      401
+    );
   }
 
   const marquee = await getMarquee(dateKey);
   if (!marquee || marquee.userId !== userId) {
     return c.json<ErrorResponse>(
-      { status: 'error', message: 'Only the marquee holder can set the spotlight' },
+      {
+        status: 'error',
+        message: 'Only the marquee holder can set the spotlight',
+      },
       403
     );
   }
 
-  let body: SpotlightRequest;
-  try {
-    body = (await c.req.json()) as SpotlightRequest;
-  } catch {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Bad request' }, 400);
+  const body = await readBody<SpotlightRequest>(c);
+  if (!body) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Bad request' },
+      400
+    );
   }
 
   if (body.kind === 'none') {
@@ -201,14 +243,20 @@ api.post('/spotlight', async (c) => {
   }
 
   if (body.kind !== 'subreddit' || !/^[A-Za-z0-9_]{3,21}$/.test(body.value)) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Invalid subreddit name' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Invalid subreddit name' },
+      400
+    );
   }
 
   try {
     const info = await reddit.getSubredditInfoByName(body.value);
     if (!info) throw new Error('not found');
   } catch {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Subreddit not found' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Subreddit not found' },
+      400
+    );
   }
 
   const spotlight = { kind: 'subreddit' as const, value: body.value };
@@ -217,33 +265,42 @@ api.post('/spotlight', async (c) => {
   return c.json({ ok: true });
 });
 
-// Post the player's score as a challenge comment under the daily post's
-// sticky challenge thread. One per user per day; requires a recorded score.
 api.post('/brag', async (c) => {
   const dateKey = utcDateKey(new Date());
   const { userId, postId } = context;
   if (!userId) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Log in first' }, 401);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Log in first' },
+      401
+    );
   }
   if (!postId) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'No post context' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'No post context' },
+      400
+    );
   }
 
   const best = await getBest(dateKey, userId);
   if (!best || best <= 0) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Play a game first' }, 400);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Play a game first' },
+      400
+    );
   }
 
   const guardKey = `brag:${dateKey}:${userId}`;
   const already = await redis.get(guardKey);
   if (already) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Already posted today' }, 409);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Already posted today' },
+      409
+    );
   }
 
   const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
   const daily = getDailyConfig(dateKey);
 
-  // Score comments must live under a sticky thread comment (Devvit rules).
   const isCommentId = (s: string): s is `t1_${string}` => s.startsWith('t1_');
   const threadKey = `chal:${dateKey}:${postId}`;
   let threadId = await redis.get(threadKey);
@@ -263,7 +320,10 @@ api.post('/brag', async (c) => {
   }
 
   if (!isCommentId(threadId)) {
-    return c.json<ErrorResponse>({ status: 'error', message: 'Thread unavailable' }, 500);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Thread unavailable' },
+      500
+    );
   }
   await reddit.submitComment({
     id: threadId,
